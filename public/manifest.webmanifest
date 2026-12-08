@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "منظومة الرقابة والتفتيش الدوائي — محلية",
+  "short_name": "التفتيش الدوائي",
+  "description": "تطبيق محلي للعمل دون اتصال. لا يوفر مزامنة سحابية أو اعتماداً إلكترونياً رسمياً.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f7f8",
+  "theme_color": "#0e2a3b",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

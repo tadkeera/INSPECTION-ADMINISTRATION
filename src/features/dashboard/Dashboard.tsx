@@ -1,0 +1,211 @@
+import { useMemo, useState } from 'react';
+import {
+  Archive, ArrowLeft, ClipboardCheck, Download, FileDown, FileUp, FolderOpen,
+  Package, Plus, Search, ShieldAlert, Trash2, Truck, DatabaseBackup,
+} from 'lucide-react';
+import type { DepartmentId, ShipmentRecord, WorkflowStatus } from '../../domain/types';
+import { DEPARTMENTS } from '../../domain/departments';
+import { Button, Notice, SectionCard } from '../../components/ui';
+
+export interface DashboardStats {
+  totalShipments: number;
+  totalItems: number;
+  inProgress: number;
+  locallyReleased: number;
+  byDepartment: Record<DepartmentId, number>;
+}
+
+interface DashboardProps {
+  shipments: ShipmentRecord[];
+  stats: DashboardStats;
+  loading: boolean;
+  onNew: () => void;
+  onImport: () => void;
+  onBackup: () => void;
+  onRestore: () => void;
+  onExport: (ids: string[]) => void;
+  onTemplate: (department: DepartmentId) => void;
+  onOpen: (id: string) => void;
+  onDelete: (shipment: ShipmentRecord) => void;
+}
+
+function statusLabel(status: WorkflowStatus): string {
+  switch (status) {
+    case 'draft': return 'مسودة';
+    case 'registration_complete': return 'التسجيل مكتمل';
+    case 'field_complete': return 'التفتيش الميداني مكتمل';
+    case 'warehouse_complete': return 'معاينة الوصول مكتملة';
+    case 'laboratory_complete': return 'الفحص الفني مكتمل';
+    case 'released_local': return 'سجل إفراج محلي';
+    case 'archived_local': return 'مؤرشفة محلياً';
+  }
+}
+
+function statusTone(status: WorkflowStatus): string {
+  if (status === 'released_local' || status === 'archived_local') return 'status-green';
+  if (status === 'draft') return 'status-gray';
+  return 'status-blue';
+}
+
+function formatDate(value: string): string {
+  if (!value) return '—';
+  try { return new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium' }).format(new Date(value)); }
+  catch { return value; }
+}
+
+export default function Dashboard(props: DashboardProps) {
+  const [query, setQuery] = useState('');
+  const [department, setDepartment] = useState<DepartmentId | 'all'>('all');
+  const [status, setStatus] = useState<WorkflowStatus | 'all'>('all');
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string[]>([]);
+  const pageSize = 15;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase('ar');
+    return props.shipments.filter((shipment) => {
+      const matchesText = !q || [shipment.localReference, shipment.externalReference, shipment.entityName, shipment.supplierName]
+        .some((value) => value.toLocaleLowerCase('ar').includes(q));
+      return matchesText && (department === 'all' || shipment.department === department) && (status === 'all' || shipment.workflowStatus === status);
+    });
+  }, [props.shipments, query, department, status]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const allVisibleSelected = pageRows.length > 0 && pageRows.every((row) => selected.includes(row.id));
+
+  const toggleRow = (id: string) => setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  const togglePage = () => setSelected((current) => allVisibleSelected
+    ? current.filter((id) => !pageRows.some((row) => row.id === id))
+    : [...new Set([...current, ...pageRows.map((row) => row.id)])]);
+
+  return (
+    <div className="dashboard-shell">
+      <section className="hero-panel">
+        <div className="hero-copy">
+          <div className="eyebrow"><ShieldAlert size={15} /> إدارة محلية · تعمل دون اتصال</div>
+          <h1>منظومة الرقابة والتفتيش الدوائي</h1>
+          <p>مسار عمل من خمس مراحل، مع حفظ محلي في هذا المتصفح ونسخ احتياطي خارجي.</p>
+          <div className="hero-actions">
+            <Button onClick={props.onNew}><Plus size={17} /> معاملة جديدة</Button>
+            <Button variant="secondary" onClick={props.onImport}><FileUp size={17} /> استيراد CSV</Button>
+          </div>
+        </div>
+        <div className="hero-watermark" aria-hidden="true"><ClipboardCheck size={82} strokeWidth={1.1} /></div>
+        <div className="hero-steps" aria-label="مراحل سير العمل">
+          {['التسجيل', 'المنفذ', 'الوصول', 'المختبر', 'الإفراج المحلي'].map((label, index) => (
+            <div className="hero-step" key={label}><span>{index + 1}</span><small>{label}</small></div>
+          ))}
+        </div>
+      </section>
+
+      <Notice tone="warning" title="بيانات محلية فقط">
+        لا توجد مزامنة أو قاعدة سحابية. قد تُفقد البيانات عند حذف بيانات الموقع أو تغيير الجهاز؛ أنشئ نسخة JSON خارجية واحفظها في مكان آمن.
+      </Notice>
+
+      <div className="metrics-grid">
+        <MetricCard title="المعاملات المسجلة" value={props.stats.totalShipments} icon={<FolderOpen size={19} />} tone="blue" />
+        <MetricCard title="الأصناف والتشغيلات" value={props.stats.totalItems} icon={<Package size={19} />} tone="teal" />
+        <MetricCard title="قيد الإجراء" value={props.stats.inProgress} icon={<Truck size={19} />} tone="amber" />
+        <MetricCard title="سجلات إفراج محلية" value={props.stats.locallyReleased} icon={<Archive size={19} />} tone="green" />
+      </div>
+
+      <SectionCard
+        title="المعاملات المحلية"
+        description="تُعرض السجلات المحفوظة فعلياً في IndexedDB لهذا الملف الشخصي للمتصفح."
+        actions={(
+          <div className="toolbar-actions">
+            <Button variant="secondary" size="sm" onClick={props.onBackup}><DatabaseBackup size={15} /> نسخة احتياطية</Button>
+            <Button variant="secondary" size="sm" onClick={props.onRestore}><Download size={15} /> استعادة</Button>
+            <Button variant="secondary" size="sm" onClick={() => props.onExport(selected)}><FileDown size={15} /> تصدير CSV{selected.length ? ` (${selected.length})` : ''}</Button>
+          </div>
+        )}
+      >
+        <div className="filters-row">
+          <label className="search-control">
+            <Search size={16} />
+            <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="ابحث بالمرجع أو الجهة أو المورد" />
+          </label>
+          <select value={department} onChange={(event) => { setDepartment(event.target.value as DepartmentId | 'all'); setPage(1); }} aria-label="تصفية حسب القسم">
+            <option value="all">كل الأقسام</option>
+            {Object.values(DEPARTMENTS).map((item) => <option key={item.id} value={item.id}>{item.shortName}</option>)}
+          </select>
+          <select value={status} onChange={(event) => { setStatus(event.target.value as WorkflowStatus | 'all'); setPage(1); }} aria-label="تصفية حسب الحالة">
+            <option value="all">كل الحالات</option>
+            {(['draft', 'registration_complete', 'field_complete', 'warehouse_complete', 'laboratory_complete', 'released_local', 'archived_local'] as WorkflowStatus[]).map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
+          </select>
+        </div>
+
+        {props.loading ? (
+          <div className="loading-block"><span className="spinner" /> جارٍ قراءة قاعدة البيانات المحلية…</div>
+        ) : props.shipments.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-icon"><FolderOpen size={30} /></div>
+            <h3>لا توجد معاملات مسجلة حتى الآن</h3>
+            <p>قاعدة الأعمال تبدأ فارغة. أنشئ أول مسودة يدوياً أو استورد ملف CSV موثوقاً.</p>
+            <div className="empty-actions">
+              <Button onClick={props.onNew}><Plus size={16} /> إنشاء معاملة</Button>
+              <Button variant="secondary" onClick={props.onImport}><FileUp size={16} /> استيراد CSV</Button>
+              <TemplatePicker onTemplate={props.onTemplate} />
+            </div>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="empty-filter"><Search size={19} /> لا توجد نتائج مطابقة للفلاتر الحالية.</div>
+        ) : (
+          <>
+            <div className="table-scroll">
+              <table className="records-table">
+                <thead><tr>
+                  <th className="check-cell"><input type="checkbox" checked={allVisibleSelected} onChange={togglePage} aria-label="تحديد الصفوف الظاهرة" /></th>
+                  <th>المرجع المحلي</th><th>الجهة / المورد</th><th>القسم</th><th>الحالة</th><th>آخر تحديث</th><th>الإجراء</th>
+                </tr></thead>
+                <tbody>
+                  {pageRows.map((shipment) => (
+                    <tr key={shipment.id}>
+                      <td className="check-cell"><input type="checkbox" checked={selected.includes(shipment.id)} onChange={() => toggleRow(shipment.id)} aria-label={`تحديد ${shipment.localReference}`} /></td>
+                      <td><strong className="mono">{shipment.localReference}</strong><small className="cell-sub">{shipment.externalReference || 'لا يوجد مرجع خارجي'}</small></td>
+                      <td><strong>{shipment.entityName || 'جهة غير مسماة'}</strong><small className="cell-sub">{shipment.supplierName || '—'}</small></td>
+                      <td><span className={`dept-chip dept-${DEPARTMENTS[shipment.department].color}`}>{DEPARTMENTS[shipment.department].shortName}</span></td>
+                      <td><span className={`status-pill ${statusTone(shipment.workflowStatus)}`}>{statusLabel(shipment.workflowStatus)}</span></td>
+                      <td>{formatDate(shipment.updatedAt)}</td>
+                      <td><div className="row-actions">
+                        <Button size="sm" variant="secondary" onClick={() => props.onOpen(shipment.id)}>فتح <ArrowLeft size={14} /></Button>
+                        <button className="icon-button danger-icon" type="button" onClick={() => props.onDelete(shipment)} aria-label="حذف مسودة"><Trash2 size={16} /></button>
+                      </div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="table-footer">
+              <span>{filtered.length} معاملة · صفحة {page} من {pageCount}</span>
+              <div className="pagination-controls">
+                <Button size="sm" variant="quiet" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>السابق</Button>
+                <Button size="sm" variant="quiet" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)}>التالي</Button>
+              </div>
+            </div>
+          </>
+        )}
+      </SectionCard>
+
+      <SectionCard title="الأقسام المتخصصة" description="التكوينات والحقول محفوظة، ولا توجد بيانات تجريبية محمّلة.">
+        <div className="department-summary-grid">
+          {Object.values(DEPARTMENTS).map((item) => (
+            <div className={`department-summary dept-border-${item.color}`} key={item.id}>
+              <div><strong>{item.shortName}</strong><small>{item.name}</small></div>
+              <span>{props.stats.byDepartment[item.id] ?? 0}</span>
+            </div>
+          ))}
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+function MetricCard({ title, value, icon, tone }: { title: string; value: number; icon: React.ReactNode; tone: string }) {
+  return <div className={`metric-card metric-${tone}`}><div className="metric-icon">{icon}</div><div><span>{title}</span><strong>{value.toLocaleString('ar-YE')}</strong></div></div>;
+}
+
+function TemplatePicker({ onTemplate }: { onTemplate: (department: DepartmentId) => void }) {
+  const [selected, setSelected] = useState<DepartmentId>('medicines');
+  return <div className="template-picker"><select value={selected} onChange={(event) => setSelected(event.target.value as DepartmentId)} aria-label="اختر قالب CSV"><option value="medicines">قالب الأدوية</option><option value="medical_supplies">قالب المستلزمات</option><option value="raw_materials">قالب المواد الخام</option><option value="organizations">قالب المنظمات</option></select><Button variant="quiet" onClick={() => onTemplate(selected)}><Download size={15} /> قالب عناوين فقط</Button></div>;
+}

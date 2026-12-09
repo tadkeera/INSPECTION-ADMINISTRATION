@@ -158,14 +158,17 @@ export default function WorkflowPage(props: Props) {
   };
 
   const retrySave = () => {
+    const revision = versionRef.current;
     const snapshot = latestRef.current;
     setSaveState('saving');
     void enqueueSave(snapshot).then(() => {
+      if (versionRef.current !== revision) return;
       setDirty(false);
       setSaveState('saved');
       setSaveError('');
       props.onChanged();
     }).catch((cause) => {
+      if (versionRef.current !== revision) return;
       setSaveState('error');
       setSaveError(cause instanceof Error ? cause.message : 'فشل الحفظ مرة أخرى.');
     });

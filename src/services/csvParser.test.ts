@@ -10,6 +10,12 @@ describe('CSV parser', () => {
     expect(parsed.rows[0].values.notes).toContain('وسطر ثاني');
     expect(parsed.rows[0].values.notes).toContain('"جيد"');
     expect(parsed.rows[0].values.qty).toBe('4');
+    expect(parsed.rows[0].rowNumber).toBe(2);
+  });
+
+  it('keeps source row numbers aligned across CRLF and embedded quoted new lines', () => {
+    const parsed = parseCsv('name,notes\r\nfirst,"line one\r\nline two"\r\nsecond,plain');
+    expect(parsed.rows.map((row) => row.rowNumber)).toEqual([2, 4]);
   });
 
   it('maps Arabic header labels and reports inconsistent field counts', () => {

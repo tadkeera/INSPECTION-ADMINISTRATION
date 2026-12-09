@@ -34,7 +34,7 @@ export function parseCsv(text: string): ParsedCsv {
     row = [];
     value = '';
     afterClosingQuote = false;
-    rowStartLine = physicalLine + 1;
+    rowStartLine = physicalLine;
   };
 
   for (let index = 0; index < input.length; index += 1) {

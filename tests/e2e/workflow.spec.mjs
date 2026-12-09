@@ -95,3 +95,72 @@ test('real local draft creation, stage gating, autosave, reopen, edit, and delet
   await expect(page.getByText('لا توجد معاملات مسجلة حتى الآن')).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
+
+test('CSV import previews valid and invalid rows, then atomically saves only a draft of the valid row', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.goto(appURL, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'استيراد CSV' }).first().click();
+
+  const dialog = page.getByRole('dialog', { name: /استيراد معاملة من CSV/ });
+  const csv = [
+    'entity_name,supplier_name,invoice_no,item_name,batch_no,qty_paid,qty_bonus,uom',
+    'جهة استيراد اختبار,مورد استيراد اختبار,INV-IMPORT-001,صنف مستورد,LOT-IMPORT-001,5,1,علبة',
+    'جهة استيراد اختبار,مورد استيراد اختبار,INV-IMPORT-002,صنف ناقص التشغيلة,,2,0,علبة',
+  ].join('\r\n');
+  await dialog.getByLabel('ملف CSV').setInputFiles({
+    name: 'phase8-import-fixture.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(csv, 'utf8'),
+  });
+
+  await expect(dialog.getByText('صالحة للاستيراد')).toBeVisible();
+  await expect(dialog.getByText('صفوف بها ملاحظات')).toBeVisible();
+  await expect(dialog.locator('.validation-panel')).toContainText('الصف 3');
+  const importButton = dialog.getByRole('button', { name: /استيراد الصفوف الصالحة/ });
+  await expect(importButton).toBeEnabled();
+  await importButton.click();
+
+  await expect(page.getByRole('heading', { name: 'تفاصيل المعاملة' })).toBeVisible();
+  await expect(page.getByLabel('اسم الشركة المستوردة')).toHaveValue('جهة استيراد اختبار');
+  await expect(page.locator('.records-table tbody tr').filter({ hasText: 'صنف مستورد' })).toHaveCount(1);
+  const stages = page.getByRole('navigation', { name: 'مراحل المعاملة' });
+  await expect(stages.getByRole('button', { name: /المرحلة 1: التسجيل/ })).toHaveAttribute('aria-current', 'step');
+  await expect(stages.getByRole('button', { name: /المرحلة 2: التفتيش الميداني/ })).toBeDisabled();
+
+  const persisted = await page.evaluate(async () => {
+    const database = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('MedInspectionLocalDB');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const names = ['shipments', 'shipmentItems', 'fieldInspections', 'warehouseInspections', 'itemInspections', 'laboratoryResults', 'importHistory', 'auditLogs'];
+    const tables = {};
+    for (const name of names) {
+      tables[name] = await new Promise((resolve, reject) => {
+        const transaction = database.transaction(name, 'readonly');
+        const request = transaction.objectStore(name).getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+    database.close();
+    return tables;
+  });
+  expect(persisted.shipments).toHaveLength(1);
+  expect(persisted.shipments[0].workflowStatus).toBe('draft');
+  expect(persisted.shipmentItems).toHaveLength(1);
+  expect(persisted.shipmentItems[0]).toMatchObject({ itemName: 'صنف مستورد', batchNo: 'LOT-IMPORT-001', qtyPaid: 5, qtyBonus: 1, totalQty: 6 });
+  expect(persisted.fieldInspections).toHaveLength(1);
+  expect(persisted.warehouseInspections).toHaveLength(1);
+  expect(persisted.itemInspections[0].status).toBe('pending');
+  expect(persisted.laboratoryResults[0]).toMatchObject({ evaluationType: 'unset', status: 'pending' });
+  expect(persisted.importHistory[0]).toMatchObject({ filename: 'phase8-import-fixture.csv', totalRows: 2, validRows: 1, invalidRows: 1, importedRows: 1, status: 'completed_with_skips' });
+  expect(persisted.auditLogs.some((entry) => entry.action === 'csv_import')).toBe(true);
+
+  await page.getByRole('button', { name: 'العودة للسجلات' }).click();
+  await expect(page.locator('.records-table tbody tr').filter({ hasText: 'جهة استيراد اختبار' })).toHaveCount(1);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.records-table tbody tr').filter({ hasText: 'جهة استيراد اختبار' })).toHaveCount(1);
+  expect(pageErrors).toEqual([]);
+});

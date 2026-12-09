@@ -1,31 +1,27 @@
 # التحقق الفني وحدود الجاهزية للإطلاق
 
-**آخر تحديث:** 2026-12-09. **الحالة:** نُشر الإصدار التجريبي على GitHub Pages وتحقق استجابة الصفحة وملفات PWA؛ اجتازت GitHub Actions التحقق والنشر للـcommit `1c7b836`. هذا ليس اعتماداً تنظيمياً ولا موافقة استخدام إنتاجي.
+**آخر تحديث:** 2026-12-09. **الحالة:** نُشرت تحديثات المرحلة 9 إلى GitHub Pages؛ اجتاز التحقق والنشر سير GitHub Actions رقم 5، وأُعيد فحص استجابة الصفحة وملفات PWA. هذا ليس اعتماداً تنظيمياً ولا موافقة استخدام إنتاجي.
 
 ## نتائج التحقق الفني
 
-للـcommit `1c7b83621dc7dde299715d6de295a7ac8370000e`:
-
-- `npm run typecheck`: ناجح محلياً.
-- `npm test -- --reporter=dot`: **44/44** اختباراً في **12 ملفاً** محلياً.
-- `BASE_PATH=/INSPECTION-ADMINISTRATION/ npm run build`: ناجح محلياً؛ **12** مورداً محلياً في precache.
-- أحجام الحزم من البناء: مركز التقارير المحمّل كسولاً **152.19 KB** (نحو **37.20 KB gzip**)؛ التطبيق الأساسي **481.54 KB** (نحو **144.52 KB gzip**).
-- `BASE_PATH=/INSPECTION-ADMINISTRATION/ npm run test:e2e`: **11/11** في Chromium حقيقي محلياً؛ يغطي PWA دون اتصال، واستعادة Blob من النسخة الاحتياطية، وسير العمل والحفظ، والاستيراد الجزئي، والتقارير والمرشحات والتتبع، وتنزيل CSV/JSON والطباعة المحلية.
+- `npm run typecheck`: ناجح.
+- `npm test -- --reporter=dot`: **44/44** اختباراً في **12 ملفاً**.
+- `BASE_PATH=/INSPECTION-ADMINISTRATION/ npm run build`: ناجح؛ **12** مورداً محلياً في precache.
+- أحجام الحزم: مركز التقارير المحمّل كسولاً **152.19 KB** (نحو **37.20 KB gzip**)؛ التطبيق الأساسي **481.54 KB** (نحو **144.52 KB gzip**).
+- `BASE_PATH=/INSPECTION-ADMINISTRATION/ npm run test:e2e`: **11/11** في Chromium حقيقي، محلياً وعلى GitHub Actions؛ يغطي PWA دون اتصال، واستعادة Blob من النسخة الاحتياطية، وسير العمل والحفظ، والاستيراد الجزئي، والتقارير والمرشحات والتتبع، وتنزيل CSV/JSON والطباعة المحلية.
 - `npm audit --audit-level=moderate`: **0 ثغرات**.
 - `git diff --check` وفحص المسافات اللاحقة للملفات المعدلة: ناجحان.
-- فحص الاستجابة المحلي شمل 320 و360 و390 و768 و960 و1024 و1280px دون تجاوز أفقي.
-- تشغيل GitHub Actions للـcommit نفسه اجتاز job `verify` (الاختبارات، التدقيق، البناء، واختبارات Chromium) وjob `deploy` بنجاح.
+- فحص العرض المحلي شمل 320 و360 و390 و768 و960 و1024 و1280px دون تجاوز أفقي.
 
-نتائج الاختبارات المحلية أعلاه تخص كود commit `1c7b836`؛ تغييرات المرحلة 9 الحالية توثيقية. هذه فحوص تطوير وليست اختبار قبول على أجهزة الهيئة أو جميع المتصفحات أو اتصال ميداني فعلي، ولا يوجد اختبار ضغط على قاعدة بيانات إنتاجية.
+التحقق المحلي شمل الشيفرة المرفوعة في commit `1c7b836`؛ تغييرات المرحلة 9 توثيقية لا تغيّر التطبيق. كما أن سير Actions رقم 5 تحقّق من commit المرحلة 9 كاملاً. هذه فحوص تطوير وليست اختبار قبول على أجهزة الهيئة أو جميع المتصفحات أو اتصال ميداني فعلي، ولا يوجد اختبار ضغط على قاعدة بيانات إنتاجية.
 
 ## نشر GitHub Pages والتحقق الحي
 
-- **النتيجة:** نجاح مؤكد. سير GitHub Actions رقم **4**، run ID `48205032142`، للـSHA `1c7b83621dc7dde299715d6de295a7ac8370000e`؛ نتيجتا `verify` و`deploy` **success**، وحالة نشر بيئة `github-pages` **success**.
-- سجل السير: <https://github.com/tadkeera/INSPECTION-ADMINISTRATION/actions/runs/48205032142>
-- رابط التطبيق: <https://tadkeera.github.io/INSPECTION-ADMINISTRATION/>.
-- فحص HTTP للرابط المنشور: الصفحة **200** (`text/html`)، و`manifest.webmanifest` **200** (`application/manifest+json`)، و`sw.js` **200** (`application/javascript`). يحمل Service Worker المسار `/INSPECTION-ADMINISTRATION/` وقائمة precache فيها **12** مورداً ولا يحتوي عناصر placeholder.
+- **النتيجة:** نجاح مؤكد. سير GitHub Actions رقم **5**، run ID `48205621178`، للـSHA `4b89822e2b0be160e308eaf25723b10a6e12f893`؛ اجتاز `verify` و`deploy` بنجاح.
+- سجل السير: <https://github.com/tadkeera/INSPECTION-ADMINISTRATION/actions/runs/48205621178>
+- حالة نشر بيئة `github-pages`: **success**، ورابط النشر: <https://tadkeera.github.io/INSPECTION-ADMINISTRATION/>.
+- فحص HTTP للرابط المنشور بعد هذا النشر: الصفحة **200** (`text/html`)، و`manifest.webmanifest` **200** (`application/manifest+json`)، و`sw.js` **200** (`application/javascript`). يحمل Service Worker المسار `/INSPECTION-ADMINISTRATION/` وقائمة precache فيها **12** مورداً ولا يحتوي placeholders.
 - هذا فحص استجابة حيّة للملفات؛ لا يدّعي تسجيل Service Worker من متصفح مستخدم أو اختباراً شاملاً على أجهزة إنتاجية.
-- دفع وثائق المرحلة 9 إلى `main` سيشغّل سير نشر آخر وفق إعداد المستودع. ستُراجع نتيجته بعد الدفع؛ التعديلات الوثائقية لا تغيّر التطبيق المبني.
 
 ## شروط لا يمكن اعتبارها منجزة
 

@@ -39,13 +39,22 @@ test('PWA shell and IndexedDB remain usable after a real browser network interru
   expect(new URL(worker.scriptURL).pathname).toBe(`${basePath}sw.js`);
   expect(worker.cacheExists).toBe(true);
   expect(worker.cachedUrls).toContain(`${basePath}index.html`);
-  expect(worker.cachedUrls.some((url) => url.endsWith('.js'))).toBe(true);
+  expect(worker.cachedUrls.some((url) => /ReportsCenter-[^/]+\.js$/.test(url))).toBe(true);
+  expect(worker.cachedUrls.some((url) => url.endsWith('.woff2'))).toBe(true);
 
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   expect(await page.evaluate(() => navigator.onLine)).toBe(false);
   await expect(page.getByRole('heading', { name: 'منظومة الرقابة والتفتيش الدوائي' })).toBeVisible();
   await expect(page.getByText('لا توجد معاملات مسجلة حتى الآن')).toBeVisible();
+  await page.getByRole('button', { name: 'التقارير والتحليلات' }).click();
+  await expect(page.getByRole('heading', { name: 'النظرة التنفيذية', level: 2 })).toBeVisible();
+  await expect(page.getByText('محلي · بلا مزامنة')).toBeVisible();
+  const bundledFontReady = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return document.fonts.check('16px "Noto Sans Arabic"');
+  });
+  expect(bundledFontReady).toBe(true);
   expect(pageErrors).toEqual([]);
   await context.setOffline(false);
 });

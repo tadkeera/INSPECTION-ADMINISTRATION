@@ -59,7 +59,7 @@ export default function StageThree({ aggregate, errors, onWarehouseChange, onCom
         <Field label="ملاحظات لجنة التفريغ" hint="مطلوبة عند رفض الاستلام أو وجود اختلاف/ملاحظة غير مطابقة."><TextArea rows={3} value={inspection.notes} onChange={(event) => onWarehouseChange({ notes: event.target.value })} /></Field>
       </SectionCard>
 
-      <ErrorList errors={errors} title="قبل اعتماد معاينة الوصول" />
+      <ErrorList id="workflow-validation-summary" errors={errors} title="قبل اعتماد معاينة الوصول" />
       <div className="stage-footer"><div className="stage-footer-note"><Warehouse size={16} /> لا تُعتبر الكميات المستلمة مطابقة تلقائياً؛ أدخل العدد الفعلي لكل صنف.</div><Button variant="success" onClick={onComplete}><Check size={16} /> اعتماد المعاينة والمتابعة للمرحلة 4</Button></div>
     </div>
   );

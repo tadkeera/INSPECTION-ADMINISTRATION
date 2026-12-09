@@ -1,7 +1,40 @@
-import type { ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Info, LoaderCircle, X } from 'lucide-react';
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'unavailable';
+export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
+
+export function StatusBadge({ label, tone = 'neutral', icon, compact = false, className = '' }: {
+  label: string;
+  tone?: StatusTone;
+  icon?: ReactNode;
+  compact?: boolean;
+  className?: string;
+}) {
+  return (
+    <span className={`status-badge status-badge-${tone} ${compact ? 'status-badge-compact' : ''} ${className}`}>
+      {icon && <span className="status-badge-icon" aria-hidden="true">{icon}</span>}
+      <span>{label}</span>
+    </span>
+  );
+}
+
+export function EmptyState({ icon, title, description, actions, className = '' }: {
+  icon?: ReactNode;
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`empty-state ${className}`}>
+      {icon && <div className="empty-icon" aria-hidden="true">{icon}</div>}
+      <h3>{title}</h3>
+      {description && <p>{description}</p>}
+      {actions && <div className="empty-actions">{actions}</div>}
+    </div>
+  );
+}
 
 export function Button({
   children,
@@ -10,10 +43,11 @@ export function Button({
   className = '',
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'quiet' | 'danger' | 'success'; size?: 'sm' | 'md' }) {
-  return <button {...props} className={`btn btn-${variant} btn-${size} ${className}`} />;
+  return <button {...props} className={`btn btn-${variant} btn-${size} ${className}`}>{children}</button>;
 }
 
-export function SectionCard({ title, description, actions, children, className = '' }: {
+export function SectionCard({ id, title, description, actions, children, className = '' }: {
+  id?: string;
   title?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
@@ -21,7 +55,7 @@ export function SectionCard({ title, description, actions, children, className =
   className?: string;
 }) {
   return (
-    <section className={`section-card ${className}`}>
+    <section id={id} className={`section-card ${className}`}>
       {(title || description || actions) && (
         <div className="section-header">
           <div>
@@ -74,13 +108,66 @@ export function Modal({ title, subtitle, onClose, children, wide = false, footer
   wide?: boolean;
   footer?: ReactNode;
 }) {
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const closeRef = useRef(onClose);
+  const titleId = useId();
+  const subtitleId = useId();
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const focusableSelector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+    const firstFocusable = dialog?.querySelector<HTMLElement>(focusableSelector);
+    (firstFocusable ?? dialog)?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        closeRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
+        .filter((element) => element.getAttribute('aria-hidden') !== 'true');
+      if (!focusable.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocusRef.current?.focus();
+    };
+  }, []);
+
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className={`modal-panel ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'نافذة'}>
+      <section
+        ref={dialogRef}
+        className={`modal-panel ${wide ? 'modal-wide' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={subtitle ? subtitleId : undefined}
+        tabIndex={-1}
+      >
         <header className="modal-header">
           <div>
-            <h2>{title}</h2>
-            {subtitle && <p>{subtitle}</p>}
+            <h2 id={titleId}>{title}</h2>
+            {subtitle && <p id={subtitleId}>{subtitle}</p>}
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="إغلاق"><X size={18} /></button>
         </header>
@@ -111,17 +198,17 @@ export function SaveIndicator({ state, error }: { state: SaveState; error?: stri
       : state === 'error' ? 'تعذر الحفظ'
         : state === 'unavailable' ? 'التخزين المحلي غير متاح' : 'مسودة غير محفوظة';
   return (
-    <span className={`save-indicator save-${state}`} title={error ?? label}>
+    <span className={`save-indicator save-${state}`} title={error ?? label} role="status" aria-live="polite" aria-atomic="true">
       {state === 'saving' ? <LoaderCircle size={14} className="spin" /> : state === 'saved' ? <CheckCircle2 size={14} /> : state === 'error' || state === 'unavailable' ? <AlertTriangle size={14} /> : <span className="save-dot" />}
       {label}
     </span>
   );
 }
 
-export function ErrorList({ errors, title = 'يلزم استكمال ما يلي' }: { errors: string[]; title?: string }) {
+export function ErrorList({ errors, title = 'يلزم استكمال ما يلي', id }: { errors: string[]; title?: string; id?: string }) {
   if (!errors.length) return null;
   return (
-    <div className="validation-panel" role="alert">
+    <div id={id} className="validation-panel" role="alert" tabIndex={-1}>
       <strong>{title}</strong>
       <ul>{errors.map((error, index) => <li key={`${index}-${error}`}>{error}</li>)}</ul>
     </div>

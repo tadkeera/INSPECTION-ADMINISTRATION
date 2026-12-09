@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  CheckCircle2, CloudOff, Download, Info, RefreshCw, ShieldAlert, Smartphone, Wifi, WifiOff,
-} from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Info, RefreshCw, ShieldAlert } from 'lucide-react';
 import Dashboard, { type DashboardStats } from './features/dashboard/Dashboard';
 import NewShipmentModal from './features/dashboard/NewShipmentModal';
 import BackupRestoreModal from './features/dashboard/BackupRestoreModal';
+import DataToolsModal from './features/dashboard/DataToolsModal';
 import PrivacyModal from './features/dashboard/PrivacyModal';
 import UpdateModal from './features/dashboard/UpdateModal';
+import AppShell from './components/AppShell';
+import type { AppNavigationKey } from './components/AppSidebar';
 import CsvImportModal from './features/csv/CsvImportModal';
 import WorkflowPage from './features/workflow/WorkflowPage';
+import type { ReportModuleId } from './features/reports/reportCatalog';
 import { DEPARTMENTS } from './domain/departments';
 import { createEmptyAggregate } from './domain/createAggregate';
 import type { DepartmentId, ShipmentAggregate, ShipmentRecord } from './domain/types';
@@ -16,9 +18,10 @@ import { db } from './db/database';
 import { deleteShipment, getAggregate, getLocalIntegritySummary, listShipments, saveAggregate } from './db/repository';
 import { buildHeaderOnlyTemplate, buildShipmentExportCsv, downloadBlob, makeExportFileName, makeTemplateFileName } from './services/csvExport';
 import { createBackupFile, triggerBackupDownload } from './services/backup';
-import { APP_VERSION } from './domain/constants';
 import { registerServiceWorker } from './pwa/registerServiceWorker';
 import type { PwaUpdateCallback } from './pwa/registerServiceWorker';
+
+const ReportsCenter = lazy(() => import('./features/reports/ReportsCenter'));
 
 interface BeforeInstallPrompt extends Event {
   prompt: () => Promise<void>;
@@ -43,9 +46,14 @@ export default function App() {
   const [shipments, setShipments] = useState<ShipmentRecord[]>([]);
   const [stats, setStats] = useState<DashboardStats>(initialStats);
   const [currentAggregate, setCurrentAggregate] = useState<ShipmentAggregate | null>(null);
-  const [view, setView] = useState<'dashboard' | 'workflow'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'workflow' | 'reports'>('dashboard');
+  const [workflowReturnTo, setWorkflowReturnTo] = useState<'dashboard' | 'reports'>('dashboard');
+  const [reportInitialModule, setReportInitialModule] = useState<ReportModuleId>('executive');
+  const [reportsMounted, setReportsMounted] = useState(false);
+  const [dashboardSection, setDashboardSection] = useState<'overview' | 'transactions'>('overview');
   const [showNew, setShowNew] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [showImportExport, setShowImportExport] = useState(false);
   const [showBackup, setShowBackup] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showUpdate, setShowUpdate] = useState(false);
@@ -168,6 +176,7 @@ export default function App() {
       const draft = createEmptyAggregate(department);
       const saved = await saveAggregate(draft);
       setCurrentAggregate(saved);
+      setWorkflowReturnTo('dashboard');
       setView('workflow');
       await refreshDashboard();
     } catch (cause) {
@@ -175,11 +184,12 @@ export default function App() {
     }
   };
 
-  const openShipment = async (shipmentId: string) => {
+  const openShipment = async (shipmentId: string, returnTo: 'dashboard' | 'reports' = 'dashboard') => {
     try {
       const aggregate = await getAggregate(shipmentId);
       if (!aggregate) { notify('المعاملة غير موجودة في قاعدة البيانات المحلية.', 'error'); await refreshDashboard(); return; }
       setCurrentAggregate(aggregate);
+      setWorkflowReturnTo(returnTo);
       setView('workflow');
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : 'تعذر فتح المعاملة.', 'error');
@@ -187,10 +197,10 @@ export default function App() {
   };
 
   const deleteLocalShipment = async (shipment: ShipmentRecord) => {
-    if (!window.confirm(`حذف المسودة المحلية ${shipment.localReference}؟ ستُحذف معها السجلات المرتبطة والمرفقات، ولا يمكن التراجع عن ذلك.`)) return;
+    if (!window.confirm(`حذف المعاملة المحلية ${shipment.localReference}؟ ستُحذف معها السجلات المرتبطة والمرفقات، ولا يمكن التراجع عن ذلك.`)) return;
     try {
       await deleteShipment(shipment.id);
-      notify('تم حذف المسودة المحلية وسجلاتها المرتبطة.', 'success');
+      notify('تم حذف المعاملة المحلية وسجلاتها المرتبطة.', 'success');
       await refreshDashboard();
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : 'تعذر حذف المعاملة.', 'error');
@@ -238,65 +248,135 @@ export default function App() {
     await openShipment(shipmentId);
   };
 
+  const handleNavigation = (item: AppNavigationKey) => {
+    switch (item) {
+      case 'overview':
+        setView('dashboard');
+        setDashboardSection('overview');
+        setCurrentAggregate(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        break;
+      case 'transactions':
+        setView('dashboard');
+        setDashboardSection('transactions');
+        setCurrentAggregate(null);
+        window.setTimeout(() => document.getElementById('transactions-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+        break;
+      case 'reports':
+        setReportInitialModule('executive');
+        setReportsMounted(true);
+        setView('reports');
+        setCurrentAggregate(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        break;
+      case 'audit':
+        setReportInitialModule('audit');
+        setReportsMounted(true);
+        setView('reports');
+        setCurrentAggregate(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        break;
+      case 'new-transaction':
+        setShowNew(true);
+        break;
+      case 'data-tools':
+        setShowImportExport(true);
+        break;
+      case 'backup-restore':
+        setShowBackup(true);
+        break;
+      case 'privacy':
+        setShowPrivacy(true);
+        break;
+      default:
+        // Planned or unavailable destinations are rendered disabled in the sidebar.
+        break;
+    }
+  };
+
   const currentStatus = useMemo(() => {
     if (offlineReady) return 'ready';
     if (import.meta.env.DEV) return 'development';
     return 'checking';
   }, [offlineReady]);
 
+  const workflowBreadcrumbs = currentAggregate ? [
+    ...(workflowReturnTo === 'reports'
+      ? [{ label: reportInitialModule === 'audit' ? 'سجل النشاط والتدقيق' : 'التقارير والتحليلات', onClick: () => handleNavigation(reportInitialModule === 'audit' ? 'audit' : 'reports') }]
+      : [{ label: 'الرئيسية', onClick: () => handleNavigation('overview') }, { label: 'جميع المعاملات', onClick: () => handleNavigation('transactions') }]),
+  ] : [];
+  const dashboardBreadcrumbs = dashboardSection === 'transactions'
+    ? [{ label: 'الرئيسية', onClick: () => handleNavigation('overview') }]
+    : [];
+  const pageTitle = view === 'workflow'
+    ? 'تفاصيل المعاملة'
+    : view === 'reports' ? (reportInitialModule === 'audit' ? 'سجل النشاط والتدقيق' : 'التقارير والتحليلات')
+      : dashboardSection === 'transactions' ? 'جميع المعاملات' : 'لوحة المتابعة';
+
   return (
-    <div className="app-shell" dir="rtl">
-      <header className="app-topbar">
-        <div className="brand-lockup"><div className="brand-mark"><ShieldAlert size={22} /></div><div><strong>منظومة الرقابة والتفتيش</strong><small>تطبيق محلي · الإصدار {APP_VERSION}</small></div></div>
-        <div className="topbar-status">
-          <span className={`connectivity-pill ${online ? 'is-online' : 'is-offline'}`}>{online ? <Wifi size={14} /> : <WifiOff size={14} />}{online ? 'متصل بالشبكة' : 'غير متصل'}</span>
-          <span className={`pwa-pill ${currentStatus === 'ready' ? 'pwa-ready' : ''}`}>{currentStatus === 'ready' ? <CheckCircle2 size={14} /> : currentStatus === 'development' ? <Smartphone size={14} /> : <CloudOff size={14} />}{currentStatus === 'ready' ? 'التطبيق جاهز دون اتصال' : currentStatus === 'development' ? 'تجربة تطوير محلية' : 'جارٍ التحقق من التطبيق المحلي'}</span>
-          {deferredPrompt && !isInstalled && <button type="button" className="topbar-action" onClick={() => void installApp()}><Download size={15} /> تثبيت</button>}
-          {isInstalled && <span className="install-badge"><Smartphone size={14} /> مثبت</span>}
-          {updateRegistration && <button type="button" className="topbar-action update-action" onClick={() => setShowUpdate(true)}><RefreshCw size={15} /> تحديث متاح</button>}
-          <button type="button" className="topbar-action privacy-action" onClick={() => setShowPrivacy(true)}><Info size={15} /> الخصوصية</button>
-        </div>
-      </header>
-
-      {!online && <div className="offline-banner"><WifiOff size={15} /> أنت دون اتصال بالإنترنت. الوظائف المحلية متاحة إذا كان التطبيق ومخزنه المحلي جاهزين.</div>}
-
-      {dbError && !dbReady ? <main className="storage-error-page"><div className="error-symbol"><ShieldAlert size={32} /></div><h1>التخزين المحلي غير متاح</h1><p>{dbError}</p><p>لا يستخدم التطبيق localStorage كبديل لقاعدة البيانات. جرّب متصفحاً يدعم IndexedDB وعلى HTTPS أو localhost.</p><button className="btn btn-secondary" type="button" onClick={() => window.location.reload()}><RefreshCw size={15} /> إعادة المحاولة</button></main> : dbLoading && !dbReady ? <main className="startup-loading"><span className="spinner" /> جارٍ تهيئة قاعدة IndexedDB المحلية…</main> : view === 'workflow' && currentAggregate ? (
-        <WorkflowPage
-          key={currentAggregate.shipment.id}
-          initialAggregate={currentAggregate}
-          onBack={() => { setView('dashboard'); setCurrentAggregate(null); void refreshDashboard(); }}
-          onChanged={() => void refreshDashboard()}
-          notify={notify}
-          onImport={() => setShowImport(true)}
-          onTemplate={() => downloadTemplate(currentAggregate.shipment.department)}
-          onExport={exportAggregate}
-        />
-      ) : (
-        <main className="app-main">
-          <Dashboard
-            shipments={shipments}
-            stats={stats}
-            loading={dbLoading}
-            onNew={() => setShowNew(true)}
-            onImport={() => setShowImport(true)}
-            onBackup={() => void createBackup()}
-            onRestore={() => setShowBackup(true)}
-            onExport={(ids) => void exportAggregates(ids)}
-            onTemplate={downloadTemplate}
-            onOpen={(id) => void openShipment(id)}
-            onDelete={(shipment) => void deleteLocalShipment(shipment)}
-          />
-          <footer className="app-footer"><span>بيانات الأعمال محفوظة محلياً في IndexedDB · لا توجد مزامنة سحابية</span><span className="persistence-indicator">{storagePersistence === 'granted' ? 'طلب حفظ دائم: مُنح من المتصفح' : storagePersistence === 'not-granted' ? 'الحفظ الدائم غير مضمون من المتصفح' : 'جارٍ التحقق من إعداد التخزين'}</span></footer>
-        </main>
+    <AppShell
+      activeItem={view === 'workflow' ? 'transactions' : view === 'reports' ? (reportInitialModule === 'audit' ? 'audit' : 'reports') : dashboardSection}
+      title={pageTitle}
+      breadcrumbs={view === 'workflow' ? workflowBreadcrumbs : dashboardBreadcrumbs}
+      online={online}
+      pwaStatus={currentStatus}
+      canInstall={Boolean(deferredPrompt)}
+      installed={isInstalled}
+      updateAvailable={Boolean(updateRegistration)}
+      onInstall={() => void installApp()}
+      onUpdate={() => setShowUpdate(true)}
+      onNavigate={handleNavigation}
+    >
+      {dbError && !dbReady ? <main className="storage-error-page"><div className="error-symbol"><ShieldAlert size={32} /></div><h2>التخزين المحلي غير متاح</h2><p>{dbError}</p><p>لا يستخدم التطبيق localStorage كبديل لقاعدة البيانات. جرّب متصفحاً يدعم IndexedDB وعلى HTTPS أو localhost.</p><button className="btn btn-secondary" type="button" onClick={() => window.location.reload()}><RefreshCw size={15} /> إعادة المحاولة</button></main> : dbLoading && !dbReady ? <main className="startup-loading"><span className="spinner" /> جارٍ تهيئة قاعدة IndexedDB المحلية…</main> : (
+        <>
+          {view === 'workflow' && currentAggregate && (
+            <WorkflowPage
+              key={currentAggregate.shipment.id}
+              initialAggregate={currentAggregate}
+              onBack={() => { setView(workflowReturnTo); setCurrentAggregate(null); void refreshDashboard(); }}
+              onChanged={() => void refreshDashboard()}
+              notify={notify}
+              onImport={() => setShowImport(true)}
+              onTemplate={() => downloadTemplate(currentAggregate.shipment.department)}
+              onExport={exportAggregate}
+            />
+          )}
+          {reportsMounted && (
+            <div hidden={view !== 'reports'}>
+              <Suspense fallback={<main className="app-main"><div className="loading-block" role="status"><span className="spinner" /> جارٍ تحميل واجهة التقارير المحلية…</div></main>}>
+                <ReportsCenter active={view === 'reports'} initialModule={reportInitialModule} onOpenShipment={(shipmentId) => void openShipment(shipmentId, 'reports')} />
+              </Suspense>
+            </div>
+          )}
+          {(view === 'dashboard' || (view === 'workflow' && !currentAggregate)) && (
+            <main className="app-main">
+              <Dashboard
+                shipments={shipments}
+                stats={stats}
+                loading={dbLoading}
+                onNew={() => setShowNew(true)}
+                onImport={() => setShowImport(true)}
+                onBackup={() => void createBackup()}
+                onRestore={() => setShowBackup(true)}
+                onExport={(ids) => void exportAggregates(ids)}
+                onTemplate={downloadTemplate}
+                onOpen={(id) => void openShipment(id)}
+                onDelete={(shipment) => void deleteLocalShipment(shipment)}
+              />
+              <footer className="app-footer"><span>بيانات الأعمال محفوظة محلياً في IndexedDB · لا توجد مزامنة سحابية</span><span className="persistence-indicator">{storagePersistence === 'granted' ? 'طلب حفظ دائم: مُنح من المتصفح' : storagePersistence === 'not-granted' ? 'الحفظ الدائم غير مضمون من المتصفح' : 'جارٍ التحقق من إعداد التخزين'}</span></footer>
+            </main>
+          )}
+        </>
       )}
 
       {showNew && <NewShipmentModal onClose={() => setShowNew(false)} onCreate={(department) => void createShipment(department)} />}
+      {showImportExport && <DataToolsModal onClose={() => setShowImportExport(false)} onImport={() => { setShowImportExport(false); setShowImport(true); }} onExportAll={() => { setShowImportExport(false); void exportAggregates([]); }} />}
       {showImport && <CsvImportModal onClose={() => setShowImport(false)} onImported={(id) => void handleImported(id)} notify={notify} />}
-      {showBackup && <BackupRestoreModal onClose={() => setShowBackup(false)} onRestored={async () => { setShowBackup(false); await refreshDashboard(); }} notify={notify} />}
+      {showBackup && <BackupRestoreModal onClose={() => setShowBackup(false)} onCreateBackup={() => void createBackup()} onRestored={async () => { setShowBackup(false); await refreshDashboard(); }} notify={notify} />}
       {showPrivacy && <PrivacyModal onClose={() => setShowPrivacy(false)} />}
       {showUpdate && updateRegistration && <UpdateModal registration={updateRegistration} onClose={() => setShowUpdate(false)} />}
 
       {toast && <div className={`toast toast-${toast.tone}`} role={toast.tone === 'error' ? 'alert' : 'status'}>{toast.tone === 'success' ? <CheckCircle2 size={17} /> : toast.tone === 'error' ? <ShieldAlert size={17} /> : <Info size={17} />}<span>{toast.message}</span><button type="button" aria-label="إغلاق الإشعار" onClick={() => setToast(null)}>×</button></div>}
-    </div>
+    </AppShell>
   );
 }

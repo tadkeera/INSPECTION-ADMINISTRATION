@@ -45,7 +45,7 @@ export default function StageTwo({ aggregate, errors, onFieldChange, onContainer
 
   return (
     <div className="stage-content">
-      <SectionCard title={<><Crosshair size={19} /> التفتيش الميداني بالمنفذ</>} description="فحوص فعلية تُدخل يدوياً؛ لا تُفترض سلامة الأختام أو مطابقة الحرارة." actions={<span className="stage-count-chip">المرحلة 2 / 5</span>}>
+      <SectionCard title={<><Crosshair size={19} /> التفتيش الميداني بالمنفذ</>} description="فحوص فعلية تُدخل يدوياً؛ لا تُفترض سلامة الأختام أو مطابقة الحرارة.">
         <div className="form-grid">
           <Field label="اسم مفتش الهيئة" required><TextInput value={field.inspectorName} onChange={(event) => onFieldChange({ inspectorName: event.target.value })} /></Field>
           <Field label="اسم ممثل المستورد / المنظمة" required><TextInput value={field.representativeName} onChange={(event) => onFieldChange({ representativeName: event.target.value })} /></Field>
@@ -99,7 +99,7 @@ export default function StageTwo({ aggregate, errors, onFieldChange, onContainer
         )}
       </SectionCard>
 
-      <ErrorList errors={errors} title="قبل اعتماد محضر التفتيش" />
+      <ErrorList id="workflow-validation-summary" errors={errors} title="قبل اعتماد محضر التفتيش" />
       <div className="stage-footer"><div className="stage-footer-note"><Truck size={16} /> تعذر GPS لا يمنع حفظ باقي المحضر؛ لا تُعرض إحداثيات مصطنعة.</div><Button variant="success" onClick={onComplete}><Check size={16} /> اعتماد محضر التفتيش والمتابعة للمرحلة 3</Button></div>
     </div>
   );

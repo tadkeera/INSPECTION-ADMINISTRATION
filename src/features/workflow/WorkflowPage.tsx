@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type {
   ContainerInspectionRecord, ContainerRecord, CustodyEvent, DepartmentId, FieldInspectionRecord,
@@ -13,7 +13,7 @@ import { nowIso } from '../../utils/date';
 import { appendAuditLog, getAggregate, issueLocalPermit, issueLocalRelease, saveAggregate } from '../../db/repository';
 import { validateStage1, validateStage2, validateStage3, validateStage4 } from '../../domain/validation';
 import type { SaveState } from '../../components/ui';
-import { Button } from '../../components/ui';
+import { Button, Notice } from '../../components/ui';
 import StageOne from './StageOne';
 import StageTwo from './StageTwo';
 import StageThree from './StageThree';
@@ -39,6 +39,14 @@ function firstIncompleteStage(aggregate: ShipmentAggregate): StageNumber {
   return 5;
 }
 
+function getStageValidationErrors(aggregate: ShipmentAggregate, stage: StageNumber): string[] {
+  if (stage === 1) return validateStage1(aggregate).errors;
+  if (stage === 2) return validateStage2(aggregate).errors;
+  if (stage === 3) return validateStage3(aggregate).errors;
+  if (stage === 4) return validateStage4(aggregate).errors;
+  return [];
+}
+
 export default function WorkflowPage(props: Props) {
   const [aggregate, setAggregate] = useState<ShipmentAggregate>(props.initialAggregate);
   const [activeStage, setActiveStage] = useState<StageNumber>(() => firstIncompleteStage(props.initialAggregate));
@@ -50,6 +58,7 @@ export default function WorkflowPage(props: Props) {
   const latestRef = useRef(aggregate);
   latestRef.current = aggregate;
   const readOnly = Boolean(aggregate.releaseCertificate);
+  const validationErrors = useMemo(() => getStageValidationErrors(aggregate, activeStage), [aggregate, activeStage]);
 
   const enqueueSave = (snapshot: ShipmentAggregate) => {
     const task = saveQueue.current.then(() => saveAggregate(snapshot));
@@ -127,6 +136,15 @@ export default function WorkflowPage(props: Props) {
   };
 
   const handleComplete = (stage: 1 | 2 | 3 | 4) => {
+    const errors = getStageValidationErrors(aggregate, stage);
+    if (errors.length) {
+      const summary = document.getElementById('workflow-validation-summary');
+      summary?.focus({ preventScroll: true });
+      const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      summary?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+      props.notify(`تعذّر اعتماد المرحلة ${stage}. راجع قائمة التحقق (${errors.length} متطلبات).`, 'error');
+      return;
+    }
     try {
       const completed = completeStage(aggregate, stage);
       void immediateSave(completed, `تم حفظ واعتماد المرحلة ${stage} محلياً.`, stage);
@@ -300,19 +318,15 @@ export default function WorkflowPage(props: Props) {
     props.onBack();
   };
 
-  const validationErrors = activeStage === 1 ? validateStage1(aggregate).errors
-    : activeStage === 2 ? validateStage2(aggregate).errors
-      : activeStage === 3 ? validateStage3(aggregate).errors
-        : activeStage === 4 ? validateStage4(aggregate).errors : [];
-
   return (
     <div className="workflow-shell">
-      <WorkflowHeader aggregate={aggregate} activeStage={activeStage} saveState={saveState} onBack={() => void handleBack()} onStage={setActiveStage} />
-      {saveState === 'error' && <div className="save-error-banner"><AlertTriangle size={17} /><span>{saveError || 'تعذر حفظ التغييرات محلياً.'}</span><Button size="sm" variant="secondary" onClick={retrySave}>إعادة المحاولة</Button></div>}
-      {activeStage === 1 && <StageOne aggregate={aggregate} saveState={saveState} readOnly={readOnly} errors={validationErrors} onShipmentChange={updateShipment} onDepartmentChange={changeDepartment} onAddContainer={addContainer} onUpdateContainer={updateContainer} onDeleteContainer={deleteContainer} onAddItem={addItem} onUpdateItem={updateItem} onDeleteItem={deleteItem} onAddDocument={addDocument} onDeleteDocument={deleteDocument} onImport={props.onImport} onTemplate={props.onTemplate} onExport={() => props.onExport(aggregate)} onComplete={() => handleComplete(1)} />}
-      {activeStage === 2 && <StageTwo aggregate={aggregate} errors={validationErrors} onFieldChange={updateFieldInspection} onContainerCheckChange={updateContainerCheck} onItemCheckChange={updateItemCheck} onComplete={() => handleComplete(2)} />}
-      {activeStage === 3 && <StageThree aggregate={aggregate} errors={validationErrors} onWarehouseChange={updateWarehouse} onComplete={() => handleComplete(3)} />}
-      {activeStage === 4 && <StageFour aggregate={aggregate} errors={validationErrors} onLabChange={updateLab} onAddSample={addSample} onDeleteSample={deleteSample} onAddCustodyEvent={addCustodyEvent} onDeleteCustodyEvent={deleteCustodyEvent} onSampleCollectedChange={sampleCollectedChange} onComplete={() => handleComplete(4)} />}
+      <WorkflowHeader aggregate={aggregate} activeStage={activeStage} saveState={saveState} onBack={() => void handleBack()} onStage={setActiveStage} readOnly={readOnly} />
+      {saveState === 'error' && <div className="save-error-banner" role="alert"><AlertTriangle size={17} /><span>{saveError || 'تعذر حفظ التغييرات محلياً.'}</span><Button size="sm" variant="secondary" onClick={retrySave}>إعادة المحاولة</Button></div>}
+      {activeStage === 1 && <StageOne aggregate={aggregate} readOnly={readOnly} errors={validationErrors} onShipmentChange={updateShipment} onDepartmentChange={changeDepartment} onAddContainer={addContainer} onUpdateContainer={updateContainer} onDeleteContainer={deleteContainer} onAddItem={addItem} onUpdateItem={updateItem} onDeleteItem={deleteItem} onAddDocument={addDocument} onDeleteDocument={deleteDocument} onImport={props.onImport} onTemplate={props.onTemplate} onExport={() => props.onExport(aggregate)} onComplete={() => handleComplete(1)} />}
+      {readOnly && activeStage > 1 && activeStage < 5 && <div className="workflow-read-only-note"><Notice tone="warning" title="عرض للقراءة فقط">تم إنشاء سجل الإفراج المحلي؛ لا يمكن تعديل بيانات المراحل السابقة.</Notice></div>}
+      {activeStage === 2 && <fieldset disabled={readOnly} className="workflow-stage-fieldset" aria-label="حقول التفتيش الميداني"><StageTwo aggregate={aggregate} errors={validationErrors} onFieldChange={updateFieldInspection} onContainerCheckChange={updateContainerCheck} onItemCheckChange={updateItemCheck} onComplete={() => handleComplete(2)} /></fieldset>}
+      {activeStage === 3 && <fieldset disabled={readOnly} className="workflow-stage-fieldset" aria-label="حقول معاينة الوصول"><StageThree aggregate={aggregate} errors={validationErrors} onWarehouseChange={updateWarehouse} onComplete={() => handleComplete(3)} /></fieldset>}
+      {activeStage === 4 && <fieldset disabled={readOnly} className="workflow-stage-fieldset" aria-label="حقول المختبر والفحص الفني"><StageFour aggregate={aggregate} errors={validationErrors} onLabChange={updateLab} onAddSample={addSample} onDeleteSample={deleteSample} onAddCustodyEvent={addCustodyEvent} onDeleteCustodyEvent={deleteCustodyEvent} onSampleCollectedChange={sampleCollectedChange} onComplete={() => handleComplete(4)} /></fieldset>}
       {activeStage === 5 && <StageFive aggregate={aggregate} onIssueRelease={handleIssueRelease} onIssuePermit={handleIssuePermit} notify={props.notify} />}
       <div className="workflow-local-note"><AlertTriangle size={14} /> السجلات على هذا المتصفح فقط. لا تُعد «محفوظة محلياً» مرادفاً لنسخة احتياطية خارجية.</div>
     </div>

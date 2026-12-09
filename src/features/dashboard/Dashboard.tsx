@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Archive, ArrowLeft, ClipboardCheck, Download, FileDown, FileUp, FolderOpen,
-  Package, Plus, Search, ShieldAlert, Trash2, Truck, DatabaseBackup,
+  Package, Plus, RotateCcw, Search, ShieldAlert, Trash2, Truck, DatabaseBackup,
 } from 'lucide-react';
 import type { DepartmentId, ShipmentRecord, WorkflowStatus } from '../../domain/types';
 import { DEPARTMENTS } from '../../domain/departments';
-import { Button, Notice, SectionCard } from '../../components/ui';
+import { Button, EmptyState, Notice, SectionCard, StatusBadge } from '../../components/ui';
 
 export interface DashboardStats {
   totalShipments: number;
@@ -41,10 +41,10 @@ function statusLabel(status: WorkflowStatus): string {
   }
 }
 
-function statusTone(status: WorkflowStatus): string {
-  if (status === 'released_local' || status === 'archived_local') return 'status-green';
-  if (status === 'draft') return 'status-gray';
-  return 'status-blue';
+function statusTone(status: WorkflowStatus) {
+  if (status === 'released_local' || status === 'archived_local') return 'success' as const;
+  if (status === 'draft') return 'neutral' as const;
+  return 'info' as const;
 }
 
 function formatDate(value: string): string {
@@ -70,20 +70,40 @@ export default function Dashboard(props: DashboardProps) {
     });
   }, [props.shipments, query, department, status]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const allVisibleSelected = pageRows.length > 0 && pageRows.every((row) => selected.includes(row.id));
+  const hasActiveFilters = Boolean(query.trim()) || department !== 'all' || status !== 'all';
+
+  useEffect(() => {
+    setPage((current) => Math.min(current, pageCount));
+  }, [pageCount]);
+
+  useEffect(() => {
+    const existingIds = new Set(props.shipments.map((shipment) => shipment.id));
+    setSelected((current) => {
+      const remaining = current.filter((id) => existingIds.has(id));
+      return remaining.length === current.length ? current : remaining;
+    });
+  }, [props.shipments]);
 
   const toggleRow = (id: string) => setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const togglePage = () => setSelected((current) => allVisibleSelected
     ? current.filter((id) => !pageRows.some((row) => row.id === id))
     : [...new Set([...current, ...pageRows.map((row) => row.id)])]);
+  const resetFilters = () => {
+    setQuery('');
+    setDepartment('all');
+    setStatus('all');
+    setPage(1);
+  };
 
   return (
     <div className="dashboard-shell">
       <section className="hero-panel">
         <div className="hero-copy">
           <div className="eyebrow"><ShieldAlert size={15} /> إدارة محلية · تعمل دون اتصال</div>
-          <h1>منظومة الرقابة والتفتيش الدوائي</h1>
+          <h2>منظومة الرقابة والتفتيش الدوائي</h2>
           <p>مسار عمل من خمس مراحل، مع حفظ محلي في هذا المتصفح ونسخ احتياطي خارجي.</p>
           <div className="hero-actions">
             <Button onClick={props.onNew}><Plus size={17} /> معاملة جديدة</Button>
@@ -102,28 +122,44 @@ export default function Dashboard(props: DashboardProps) {
         لا توجد مزامنة أو قاعدة سحابية. قد تُفقد البيانات عند حذف بيانات الموقع أو تغيير الجهاز؛ أنشئ نسخة JSON خارجية واحفظها في مكان آمن.
       </Notice>
 
-      <div className="metrics-grid">
-        <MetricCard title="المعاملات المسجلة" value={props.stats.totalShipments} icon={<FolderOpen size={19} />} tone="blue" />
-        <MetricCard title="الأصناف والتشغيلات" value={props.stats.totalItems} icon={<Package size={19} />} tone="teal" />
-        <MetricCard title="قيد الإجراء" value={props.stats.inProgress} icon={<Truck size={19} />} tone="amber" />
-        <MetricCard title="سجلات إفراج محلية" value={props.stats.locallyReleased} icon={<Archive size={19} />} tone="green" />
-      </div>
+      <section className="dashboard-overview" aria-labelledby="dashboard-overview-title" aria-busy={props.loading}>
+        <div className="dashboard-section-intro">
+          <div>
+            <h2 id="dashboard-overview-title">ملخص السجلات المحلية</h2>
+            <p>الأعداد التالية من آخر قراءة فعلية لقاعدة IndexedDB في هذا المتصفح.</p>
+          </div>
+          <StatusBadge tone="info" icon={<DatabaseBackup size={14} />} label="بيانات هذا الجهاز" />
+        </div>
+        <div className="metrics-grid">
+          <MetricCard loading={props.loading} title="المعاملات المسجلة" value={props.stats.totalShipments} icon={<FolderOpen size={19} />} tone="blue" />
+          <MetricCard loading={props.loading} title="الأصناف والتشغيلات" value={props.stats.totalItems} icon={<Package size={19} />} tone="teal" />
+          <MetricCard loading={props.loading} title="قيد الإجراء" value={props.stats.inProgress} icon={<Truck size={19} />} tone="amber" />
+          <MetricCard loading={props.loading} title="سجلات إفراج محلية" value={props.stats.locallyReleased} icon={<Archive size={19} />} tone="green" />
+        </div>
+      </section>
 
       <SectionCard
+        id="transactions-section"
         title="المعاملات المحلية"
-        description="تُعرض السجلات المحفوظة فعلياً في IndexedDB لهذا الملف الشخصي للمتصفح."
+        description="السجلات المحفوظة فعلياً في IndexedDB لهذا المتصفح. اختر صفوفاً لتصديرها؛ عند عدم تحديد صف، يشمل CSV كل المعاملات المحلية."
         actions={(
           <div className="toolbar-actions">
             <Button variant="secondary" size="sm" onClick={props.onBackup}><DatabaseBackup size={15} /> نسخة احتياطية</Button>
             <Button variant="secondary" size="sm" onClick={props.onRestore}><Download size={15} /> استعادة</Button>
-            <Button variant="secondary" size="sm" onClick={() => props.onExport(selected)}><FileDown size={15} /> تصدير CSV{selected.length ? ` (${selected.length})` : ''}</Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => props.onExport(selected)}
+            >
+              <FileDown size={15} /> {selected.length ? `تصدير المحدد (${selected.length})` : 'تصدير كل المعاملات'}
+            </Button>
           </div>
         )}
       >
-        <div className="filters-row">
+        <div className="filters-row" role="search" aria-label="البحث وتصفية المعاملات">
           <label className="search-control">
-            <Search size={16} />
-            <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="ابحث بالمرجع أو الجهة أو المورد" />
+            <Search size={16} aria-hidden="true" />
+            <input aria-label="بحث في المعاملات" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="ابحث بالمرجع أو الجهة أو المورد" />
           </label>
           <select value={department} onChange={(event) => { setDepartment(event.target.value as DepartmentId | 'all'); setPage(1); }} aria-label="تصفية حسب القسم">
             <option value="all">كل الأقسام</option>
@@ -136,20 +172,28 @@ export default function Dashboard(props: DashboardProps) {
         </div>
 
         {props.loading ? (
-          <div className="loading-block"><span className="spinner" /> جارٍ قراءة قاعدة البيانات المحلية…</div>
+          <div className="loading-block" role="status"><span className="spinner" /> جارٍ قراءة قاعدة البيانات المحلية…</div>
         ) : props.shipments.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon"><FolderOpen size={30} /></div>
-            <h3>لا توجد معاملات مسجلة حتى الآن</h3>
-            <p>قاعدة الأعمال تبدأ فارغة. أنشئ أول مسودة يدوياً أو استورد ملف CSV موثوقاً.</p>
-            <div className="empty-actions">
-              <Button onClick={props.onNew}><Plus size={16} /> إنشاء معاملة</Button>
-              <Button variant="secondary" onClick={props.onImport}><FileUp size={16} /> استيراد CSV</Button>
-              <TemplatePicker onTemplate={props.onTemplate} />
-            </div>
-          </div>
+          <EmptyState
+            icon={<FolderOpen size={30} />}
+            title="لا توجد معاملات مسجلة حتى الآن"
+            description="قاعدة الأعمال تبدأ فارغة. أنشئ أول مسودة يدوياً أو استورد ملف CSV موثوقاً."
+            actions={(
+              <>
+                <Button onClick={props.onNew}><Plus size={16} /> إنشاء معاملة</Button>
+                <Button variant="secondary" onClick={props.onImport}><FileUp size={16} /> استيراد CSV</Button>
+                <TemplatePicker onTemplate={props.onTemplate} />
+              </>
+            )}
+          />
         ) : filtered.length === 0 ? (
-          <div className="empty-filter"><Search size={19} /> لا توجد نتائج مطابقة للفلاتر الحالية.</div>
+          <EmptyState
+            className="empty-filter-state"
+            icon={<Search size={27} />}
+            title="لا توجد نتائج مطابقة للفلاتر الحالية"
+            description="جرّب عبارة بحث أو حالة أو قسماً آخر. مسح الفلاتر يعيد عرض السجلات المحفوظة محلياً دون تغييرها."
+            actions={hasActiveFilters ? <Button variant="secondary" onClick={resetFilters}><RotateCcw size={15} /> مسح الفلاتر</Button> : undefined}
+          />
         ) : (
           <>
             <div className="table-scroll">
@@ -160,16 +204,16 @@ export default function Dashboard(props: DashboardProps) {
                 </tr></thead>
                 <tbody>
                   {pageRows.map((shipment) => (
-                    <tr key={shipment.id}>
+                    <tr key={shipment.id} className={selected.includes(shipment.id) ? 'is-selected' : undefined}>
                       <td className="check-cell"><input type="checkbox" checked={selected.includes(shipment.id)} onChange={() => toggleRow(shipment.id)} aria-label={`تحديد ${shipment.localReference}`} /></td>
                       <td><strong className="mono">{shipment.localReference}</strong><small className="cell-sub">{shipment.externalReference || 'لا يوجد مرجع خارجي'}</small></td>
                       <td><strong>{shipment.entityName || 'جهة غير مسماة'}</strong><small className="cell-sub">{shipment.supplierName || '—'}</small></td>
                       <td><span className={`dept-chip dept-${DEPARTMENTS[shipment.department].color}`}>{DEPARTMENTS[shipment.department].shortName}</span></td>
-                      <td><span className={`status-pill ${statusTone(shipment.workflowStatus)}`}>{statusLabel(shipment.workflowStatus)}</span></td>
+                      <td><StatusBadge compact tone={statusTone(shipment.workflowStatus)} label={statusLabel(shipment.workflowStatus)} /></td>
                       <td>{formatDate(shipment.updatedAt)}</td>
                       <td><div className="row-actions">
                         <Button size="sm" variant="secondary" onClick={() => props.onOpen(shipment.id)}>فتح <ArrowLeft size={14} /></Button>
-                        <button className="icon-button danger-icon" type="button" onClick={() => props.onDelete(shipment)} aria-label="حذف مسودة"><Trash2 size={16} /></button>
+                        <button className="icon-button danger-icon" type="button" onClick={() => props.onDelete(shipment)} aria-label={`حذف المعاملة ${shipment.localReference}`} title={`حذف المعاملة ${shipment.localReference}`}><Trash2 size={16} /></button>
                       </div></td>
                     </tr>
                   ))}
@@ -177,22 +221,24 @@ export default function Dashboard(props: DashboardProps) {
               </table>
             </div>
             <div className="table-footer">
-              <span>{filtered.length} معاملة · صفحة {page} من {pageCount}</span>
-              <div className="pagination-controls">
-                <Button size="sm" variant="quiet" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>السابق</Button>
-                <Button size="sm" variant="quiet" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)}>التالي</Button>
+              <span aria-live="polite" aria-atomic="true">{filtered.length.toLocaleString('ar-YE')} معاملة · صفحة {currentPage} من {pageCount}</span>
+              <div className="pagination-controls" aria-label="التنقل بين صفحات المعاملات">
+                <Button size="sm" variant="quiet" disabled={currentPage <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>السابق</Button>
+                <Button size="sm" variant="quiet" disabled={currentPage >= pageCount} onClick={() => setPage((current) => Math.min(pageCount, current + 1))}>التالي</Button>
               </div>
             </div>
           </>
         )}
       </SectionCard>
 
-      <SectionCard title="الأقسام المتخصصة" description="التكوينات والحقول محفوظة، ولا توجد بيانات تجريبية محمّلة.">
-        <div className="department-summary-grid">
+      <SectionCard title="الأقسام المتخصصة" description="الأقسام الأربعة محفوظة في التطبيق؛ الأعداد تظهر بعد اكتمال قراءة قاعدة البيانات المحلية.">
+        <div className="department-summary-grid" aria-busy={props.loading}>
           {Object.values(DEPARTMENTS).map((item) => (
             <div className={`department-summary dept-border-${item.color}`} key={item.id}>
               <div><strong>{item.shortName}</strong><small>{item.name}</small></div>
-              <span>{props.stats.byDepartment[item.id] ?? 0}</span>
+              <span aria-label={props.loading ? `جارٍ تحميل عدد معاملات ${item.shortName}` : `${props.stats.byDepartment[item.id] ?? 0} معاملة`}>
+                {props.loading ? '—' : (props.stats.byDepartment[item.id] ?? 0).toLocaleString('ar-YE')}
+              </span>
             </div>
           ))}
         </div>
@@ -201,8 +247,18 @@ export default function Dashboard(props: DashboardProps) {
   );
 }
 
-function MetricCard({ title, value, icon, tone }: { title: string; value: number; icon: React.ReactNode; tone: string }) {
-  return <div className={`metric-card metric-${tone}`}><div className="metric-icon">{icon}</div><div><span>{title}</span><strong>{value.toLocaleString('ar-YE')}</strong></div></div>;
+function MetricCard({ title, value, icon, tone, loading }: { title: string; value: number; icon: ReactNode; tone: string; loading: boolean }) {
+  return (
+    <div className={`metric-card metric-${tone} ${loading ? 'metric-loading' : ''}`}>
+      <div className="metric-icon" aria-hidden="true">{icon}</div>
+      <div>
+        <span>{title}</span>
+        <strong aria-label={loading ? `جارٍ تحميل ${title}` : `${value.toLocaleString('ar-YE')} ${title}`} aria-live="polite" aria-atomic="true">
+          {loading ? '—' : value.toLocaleString('ar-YE')}
+        </strong>
+      </div>
+    </div>
+  );
 }
 
 function TemplatePicker({ onTemplate }: { onTemplate: (department: DepartmentId) => void }) {

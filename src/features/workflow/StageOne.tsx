@@ -6,12 +6,11 @@ import { DEPARTMENTS } from '../../domain/departments';
 import { createEmptyItem } from '../../domain/createAggregate';
 import { calculateTotalQuantity } from '../../domain/calculations';
 import { formatBytes, createShippingDocument } from '../../services/attachment';
-import { Button, ErrorList, Field, Notice, SaveIndicator, SectionCard, SelectInput, TextArea, TextInput } from '../../components/ui';
+import { Button, ErrorList, Field, Notice, SectionCard, SelectInput, TextArea, TextInput } from '../../components/ui';
 import { Modal } from '../../components/ui';
 
 interface Props {
   aggregate: ShipmentAggregate;
-  saveState: 'idle' | 'saving' | 'saved' | 'error' | 'unavailable';
   readOnly: boolean;
   errors: string[];
   onShipmentChange: (patch: Partial<ShipmentRecord>) => void;
@@ -56,7 +55,6 @@ export default function StageOne(props: Props) {
       <SectionCard
         title="التسجيل والتأسيس الرقابي"
         description="بيانات المعاملة والجهة، مع حفظ محلي تلقائي بعد كل تعديل."
-        actions={<SaveIndicator state={props.saveState} />}
       >
         <div className="local-reference-row">
           <span>مرجع محلي لهذا المتصفح</span><strong className="mono">{shipment.localReference}</strong>
@@ -146,7 +144,7 @@ export default function StageOne(props: Props) {
         <Field label="ملاحظات تحديد المسار"><TextArea rows={2} value={shipment.routeNotes} disabled={readOnly} onChange={(event) => props.onShipmentChange({ routeNotes: event.target.value })} /></Field>
       </SectionCard>
 
-      <ErrorList errors={props.errors} title="قبل اعتماد التسجيل" />
+      <ErrorList id="workflow-validation-summary" errors={props.errors} title="قبل اعتماد التسجيل" />
       <div className="stage-footer"><div className="stage-footer-note"><AlertTriangle size={16} /> الاعتماد يحفظ لقطة بيانات المرحلة محلياً؛ أي تعديل لاحق يعيد طلب التحقق من المراحل التابعة.</div><Button variant="success" disabled={readOnly} onClick={props.onComplete}><Save size={16} /> اعتماد التسجيل والمتابعة للمرحلة 2</Button></div>
 
       {containerEditor && <ContainerEditor initial={containerEditor === 'new' ? null : containerEditor} shipmentId={shipment.id} onClose={() => setContainerEditor(null)} onSave={(record) => { if (containerEditor === 'new') props.onAddContainer(record); else props.onUpdateContainer(record); setContainerEditor(null); }} />}

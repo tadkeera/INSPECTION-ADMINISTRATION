@@ -28,7 +28,7 @@ export default function StageFour(props: Props) {
 
   return (
     <div className="stage-content">
-      <SectionCard title={<><FlaskConical size={19} /> {department.labTitle}</>} description="نتائج المختبر أو التقييم الفني تُسجّل من المختص؛ لا تُنشأ نتائج ناجحة افتراضية." actions={<span className="stage-count-chip">المرحلة 4 / 5</span>}>
+      <SectionCard title={<><FlaskConical size={19} /> {department.labTitle}</>} description="نتائج المختبر أو التقييم الفني تُسجّل من المختص؛ لا تُنشأ نتائج ناجحة افتراضية.">
         <div className="sampling-summary"><div><span>التشغيلات</span><strong>{aggregate.items.length}</strong></div><div><span>العينات الموصى بها (√N + 1)</span><strong>{recommended}</strong></div><small>الحد الأدنى عينتان وفق الصيغة المحفوظة من المصدر؛ العدد توصية حسابية وليس قراراً تنظيمياً تلقائياً.</small></div>
         {aggregate.items.length === 0 && <Notice tone="warning">لا توجد تشغيلات للفحص.</Notice>}
       </SectionCard>
@@ -79,7 +79,7 @@ export default function StageFour(props: Props) {
         })}</div>
       </SectionCard>
 
-      <ErrorList errors={props.errors} title="قبل اعتماد نتائج المختبر / الفحص الفني" />
+      <ErrorList id="workflow-validation-summary" errors={props.errors} title="قبل اعتماد نتائج المختبر / الفحص الفني" />
       <div className="stage-footer"><div className="stage-footer-note"><FlaskConical size={16} /> قرار النتيجة مسؤولية المختص المدخل للبيانات؛ لا توجد محاكاة تحليل أو ذكاء اصطناعي.</div><Button variant="success" onClick={props.onComplete}><Check size={16} /> اعتماد نتائج المرحلة 4 والمتابعة للمراجعة النهائية</Button></div>
 
       {sampleFor && <SampleEditor itemName={aggregate.items.find((item) => item.id === sampleFor)?.itemName ?? ''} shipmentId={aggregate.shipment.id} itemId={sampleFor} onClose={() => setSampleFor(null)} onSave={(sample) => { props.onAddSample(sample); props.onSampleCollectedChange(sampleFor, true); setSampleFor(null); }} />}

@@ -7,11 +7,12 @@ import { Button, Field, Modal, Notice, SelectInput, TextInput } from '../../comp
 
 interface Props {
   onClose: () => void;
+  onCreateBackup: () => void;
   onRestored: (message: string) => void;
   notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-export default function BackupRestoreModal({ onClose, onRestored, notify }: Props) {
+export default function BackupRestoreModal({ onClose, onCreateBackup, onRestored, notify }: Props) {
   const [snapshot, setSnapshot] = useState<DatabaseSnapshot | null>(null);
   const [filename, setFilename] = useState('');
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
@@ -63,6 +64,10 @@ export default function BackupRestoreModal({ onClose, onRestored, notify }: Prop
         <Notice tone="warning" title="نسخة خارجية ضرورية">
           IndexedDB مرتبط بملف المتصفح والجهاز وقد يُحذف مع بيانات الموقع. نزّل نسخة واحتفظ بها خارج الجهاز. النسخ غير مشفر تلقائياً؛ احفظه في مكان آمن.
         </Notice>
+        <div className="backup-actions-row">
+          <span className="field-hint">إنشاء النسخة الحالية لا يعدّل قاعدة البيانات.</span>
+          <Button variant="secondary" onClick={onCreateBackup}><DatabaseBackup size={16} /> تنزيل نسخة احتياطية كاملة</Button>
+        </div>
         <Field label="ملف النسخة الاحتياطية" hint="نسخة أنشأها هذا التطبيق · JSON · تشمل المرفقات المحلية">
           <input className="file-control" type="file" accept=".json,application/json" onChange={(event) => void handleFile(event.target.files?.[0])} />
         </Field>

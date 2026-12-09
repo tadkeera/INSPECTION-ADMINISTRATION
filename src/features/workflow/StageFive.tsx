@@ -41,7 +41,7 @@ export default function StageFive({ aggregate, onIssueRelease, onIssuePermit, no
 
   return (
     <div className="stage-content">
-      <SectionCard title={<><FileCheck2 size={19} /> المراجعة النهائية وسجل الإفراج المحلي</>} description="هذا الإصدار لا يصدر مستنداً حكومياً أو توقيعاً رقمياً؛ السجل محلي للاستخدام الداخلي فقط." actions={<span className="stage-count-chip">المرحلة 5 / 5</span>}>
+      <SectionCard title={<><FileCheck2 size={19} /> المراجعة النهائية وسجل الإفراج المحلي</>} description="هذا الإصدار لا يصدر مستنداً حكومياً أو توقيعاً رقمياً؛ السجل محلي للاستخدام الداخلي فقط.">
         <div className="nonofficial-banner"><ShieldAlert size={21} /><div><strong>محلي — غير رسمي — غير موقع تشفيرياً</strong><small>لا يوفر هذا المستند تحققاً خارجياً، ولا يثبت صلاحيات المستخدم أو اعتماد جهة حكومية.</small></div></div>
         {certificate ? (
           <div className="certificate-shell print-certificate">

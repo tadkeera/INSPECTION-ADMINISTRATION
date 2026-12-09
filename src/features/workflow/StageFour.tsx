@@ -62,9 +62,12 @@ export default function StageFour(props: Props) {
           const result = aggregate.laboratoryResults.find((entry) => entry.itemId === item.id);
           if (!result) return null;
           const samples = aggregate.samples.filter((sample) => sample.itemId === item.id);
+          const itemCheck = aggregate.itemInspections.find((check) => check.itemId === item.id);
+          const awaitingLabResult = itemCheck?.sampleCollected === true && result.status === 'pending' && result.evaluationType !== 'technical';
           const update = (patch: Partial<LaboratoryResult>) => props.onLabChange({ ...result, ...patch });
           return <article className="lab-result-card" key={item.id}>
             <div className="lab-item-heading"><div><strong>{item.itemName}</strong><small className="cell-sub mono">التشغيلة {item.batchNo} · <WesternNumber value={item.totalQty} /> {item.uom}</small></div><span className={`status-pill ${result.status === 'conforming' ? 'status-green' : result.status === 'nonconforming' ? 'status-red' : 'status-amber'}`}>{result.status === 'conforming' ? 'مطابق' : result.status === 'nonconforming' ? 'غير مطابق' : 'غير محسوم'}</span></div>
+            {awaitingLabResult && <Notice tone="info" title="تم أخذ عينات وبانتظار فحص المختبر والنتيجة">حالة انتظار مستمدة من علامة أخذ العينة وكون النتيجة غير محسومة؛ لا تنشئ العلامة سجلاً تفصيلياً للعينة أو نتيجة مختبرية تلقائياً.</Notice>}
             <div className="form-grid compact-grid">
               <Field label="نوع التقييم" required><SelectInput value={result.evaluationType} onChange={(event) => update({ evaluationType: event.target.value as LaboratoryResult['evaluationType'], sampleId: event.target.value === 'technical' ? null : result.sampleId })}><option value="unset">غير محدد</option><option value="laboratory">مختبري / بعينة</option><option value="technical">تقييم فني / هندسي</option></SelectInput></Field>
               {result.evaluationType === 'laboratory' && <Field label="العينة المرتبطة" required><SelectInput value={result.sampleId ?? ''} onChange={(event) => update({ sampleId: event.target.value || null })}><option value="">اختر عينة</option>{samples.map((sample) => <option key={sample.id} value={sample.id} dir="ltr">{sample.sampleNo} · {sample.barcode}</option>)}</SelectInput></Field>}

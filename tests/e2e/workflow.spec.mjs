@@ -65,6 +65,37 @@ test('real local draft creation, stage gating, autosave, reopen, edit, and delet
   await expect(stageTwo).toBeEnabled();
   await expect(page.getByRole('progressbar', { name: 'المراحل المعتمدة محلياً' })).toHaveAttribute('aria-valuenow', '1');
 
+  const sampleWaitText = 'تم أخذ عينات وبانتظار فحص المختبر والنتيجة';
+  const sampleWaitCheckbox = page.getByRole('checkbox', { name: sampleWaitText });
+  await expect(sampleWaitCheckbox).toBeVisible();
+  await expect(sampleWaitCheckbox).not.toBeChecked();
+  await sampleWaitCheckbox.check();
+  await expect(sampleWaitCheckbox).toBeChecked();
+  await expect(page.locator('.workflow-title-row .save-indicator')).toHaveText('محفوظ محلياً');
+  const samplingState = await page.evaluate(async () => {
+    const database = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('MedInspectionLocalDB');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const transaction = database.transaction(['itemInspections', 'laboratoryResults', 'sampleRecords'], 'readonly');
+    const readAll = (name) => new Promise((resolve, reject) => {
+      const request = transaction.objectStore(name).getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const [itemInspections, laboratoryResults, sampleRecords] = await Promise.all([
+      readAll('itemInspections'), readAll('laboratoryResults'), readAll('sampleRecords'),
+    ]);
+    database.close();
+    return { itemInspections, laboratoryResults, sampleRecords };
+  });
+  expect(samplingState.itemInspections).toHaveLength(1);
+  expect(samplingState.itemInspections[0].sampleCollected).toBe(true);
+  expect(samplingState.laboratoryResults).toHaveLength(1);
+  expect(samplingState.laboratoryResults[0]).toMatchObject({ evaluationType: 'unset', status: 'pending' });
+  expect(samplingState.sampleRecords).toHaveLength(0);
+
   await page.getByRole('button', { name: 'العودة للسجلات' }).click();
   await expect(page.getByRole('heading', { name: 'لوحة المتابعة' })).toBeVisible();
   let row = page.locator('.records-table tbody tr').filter({ hasText: 'جهة اختبار المرحلة' });
@@ -77,6 +108,7 @@ test('real local draft creation, stage gating, autosave, reopen, edit, and delet
   await expect(row).toHaveCount(1);
   await row.getByRole('button', { name: /فتح/ }).click();
   await expect(stages.getByRole('button', { name: /المرحلة 2: التفتيش الميداني/ })).toHaveAttribute('aria-current', 'step');
+  await expect(page.getByRole('checkbox', { name: 'تم أخذ عينات وبانتظار فحص المختبر والنتيجة' })).toBeChecked();
   await stages.getByRole('button', { name: 'المرحلة 1: التسجيل — مكتملة' }).click();
   await expect(page.getByLabel('الشركة المصنّعة / المورد')).toHaveValue('مورد اختبار المرحلة');
   await page.getByLabel('الشركة المصنّعة / المورد').fill('مورد معدّل محلياً');

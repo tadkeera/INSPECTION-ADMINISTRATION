@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyAggregate, createEmptyItem } from './createAggregate';
 import { calculateRecommendedSampleCount } from './calculations';
 import { completeStage } from './workflow';
-import { canIssueLocalRelease, isStage1Complete, validateStage1 } from './validation';
+import { canIssueLocalRelease, isStage1Complete, validateStage1, validateStage4 } from './validation';
 import { makeId } from '../utils/id';
 
 function stageOneReady() {
@@ -47,6 +47,17 @@ describe('regulatory domain rules', () => {
     expect(result.errors.some((error) => error.includes('الصنف 1:'))).toBe(true);
     expect(result.errors.join(' ')).not.toMatch(/[٠-٩]/u);
     expect(aggregate.items[0].batchNo).toBe('LOT-٠١٢٣');
+  });
+
+  it('keeps the sample-wait mark separate from laboratory results and release eligibility', () => {
+    const aggregate = stageOneReady();
+    const originalLabResult = structuredClone(aggregate.laboratoryResults[0]);
+    aggregate.itemInspections[0].sampleCollected = true;
+
+    expect(aggregate.samples).toHaveLength(0);
+    expect(aggregate.laboratoryResults).toEqual([originalLabResult]);
+    expect(validateStage4(aggregate).errors.some((error) => error.includes('سجّل نتيجة فحص'))).toBe(true);
+    expect(canIssueLocalRelease(aggregate).valid).toBe(false);
   });
 
   it('blocks stage one when total quantity is inconsistent', () => {

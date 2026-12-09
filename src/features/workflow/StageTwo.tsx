@@ -90,7 +90,7 @@ export default function StageTwo({ aggregate, errors, onFieldChange, onContainer
               <td><WesternNumber value={item.totalQty} /> {item.uom}</td>
               <td><TextInput className="table-input" type="number" min="0" step="any" value={check.actualQuantity ?? ''} onChange={(event) => onItemCheckChange({ ...check, actualQuantity: event.target.value === '' ? null : Number(event.target.value) })} /></td>
               <td><SelectInput className={`table-select status-select-${check.status}`} value={check.status} onChange={(event) => onItemCheckChange({ ...check, status: event.target.value as ItemInspectionRecord['status'] })}><option value="pending">غير مفحوص</option><option value="conforming">مطابق ظاهرياً</option><option value="nonconforming">غير مطابق</option><option value="seized">محرز / محجوز</option></SelectInput></td>
-              <td><SelectInput className="table-select" value={check.sampleCollected === null ? '' : check.sampleCollected ? 'yes' : 'no'} onChange={(event) => onItemCheckChange({ ...check, sampleCollected: event.target.value === '' ? null : event.target.value === 'yes' })}><option value="">غير محدد</option><option value="yes">نعم</option><option value="no">لا</option></SelectInput></td>
+              <td><label className="sample-wait-check"><input type="checkbox" checked={check.sampleCollected === true} onChange={(event) => onItemCheckChange({ ...check, sampleCollected: event.target.checked })} /><span>تم أخذ عينات وبانتظار فحص المختبر والنتيجة</span></label></td>
               <td><TextInput className="table-input note-input" value={check.notes} onChange={(event) => onItemCheckChange({ ...check, notes: event.target.value })} /></td>
             </tr>;
           })}</tbody>

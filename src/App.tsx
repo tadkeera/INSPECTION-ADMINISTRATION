@@ -2,6 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { CheckCircle2, Info, RefreshCw, ShieldAlert } from 'lucide-react';
 import Dashboard, { type DashboardStats } from './features/dashboard/Dashboard';
 import NewShipmentModal from './features/dashboard/NewShipmentModal';
+import DepartmentManagementPage from './features/departments/DepartmentManagementPage';
+import { useDepartmentSettings } from './features/departments/useDepartmentSettings';
 import BackupRestoreModal from './features/dashboard/BackupRestoreModal';
 import DataToolsModal from './features/dashboard/DataToolsModal';
 import PrivacyModal from './features/dashboard/PrivacyModal';
@@ -11,15 +13,17 @@ import type { AppNavigationKey } from './components/AppSidebar';
 import CsvImportModal from './features/csv/CsvImportModal';
 import WorkflowPage from './features/workflow/WorkflowPage';
 import type { ReportModuleId } from './features/reports/reportCatalog';
-import { DEPARTMENTS } from './domain/departments';
+import { getActiveDepartmentIds, getDepartmentShortName, isDepartmentEnabled, type DepartmentManagementSettings } from './domain/departmentManagement';
 import { createEmptyAggregate } from './domain/createAggregate';
 import type { DepartmentId, ShipmentAggregate, ShipmentRecord } from './domain/types';
+import { loadDepartmentManagementSettings, saveDepartmentManagementSettings } from './services/departmentManagement';
 import { db } from './db/database';
 import { deleteShipment, getAggregate, getLocalIntegritySummary, listShipments, saveAggregate } from './db/repository';
 import { buildHeaderOnlyTemplate, buildShipmentExportCsv, downloadBlob, makeExportFileName, makeTemplateFileName } from './services/csvExport';
 import { createBackupFile, triggerBackupDownload } from './services/backup';
 import { registerServiceWorker } from './pwa/registerServiceWorker';
 import type { PwaUpdateCallback } from './pwa/registerServiceWorker';
+import { formatNumber } from './utils/format';
 
 const ReportsCenter = lazy(() => import('./features/reports/ReportsCenter'));
 
@@ -46,7 +50,8 @@ export default function App() {
   const [shipments, setShipments] = useState<ShipmentRecord[]>([]);
   const [stats, setStats] = useState<DashboardStats>(initialStats);
   const [currentAggregate, setCurrentAggregate] = useState<ShipmentAggregate | null>(null);
-  const [view, setView] = useState<'dashboard' | 'workflow' | 'reports'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'workflow' | 'reports' | 'departments'>('dashboard');
+  const departmentSettings = useDepartmentSettings();
   const [workflowReturnTo, setWorkflowReturnTo] = useState<'dashboard' | 'reports'>('dashboard');
   const [reportInitialModule, setReportInitialModule] = useState<ReportModuleId>('executive');
   const [reportsMounted, setReportsMounted] = useState(false);
@@ -69,6 +74,30 @@ export default function App() {
     setToast({ message, tone });
     window.setTimeout(() => setToast(null), 5000);
   }, []);
+
+  const openDepartmentManagement = () => {
+    setShowNew(false);
+    setShowImport(false);
+    setCurrentAggregate(null);
+    setView('departments');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openNewShipment = () => {
+    if (!getActiveDepartmentIds(departmentSettings).length) {
+      notify('فعّل قسماً واحداً على الأقل من صفحة إدارة الأقسام قبل إنشاء معاملة جديدة.', 'error');
+      return;
+    }
+    setShowNew(true);
+  };
+
+  const openCsvImport = () => {
+    if (!getActiveDepartmentIds(departmentSettings).length) {
+      notify('فعّل قسماً واحداً على الأقل من صفحة إدارة الأقسام قبل استيراد معاملة جديدة.', 'error');
+      return;
+    }
+    setShowImport(true);
+  };
 
   const refreshDashboard = useCallback(async () => {
     if (!dbReady) return;
@@ -98,6 +127,7 @@ export default function App() {
     (async () => {
       try {
         await db.open();
+        await loadDepartmentManagementSettings();
         if (!alive) return;
         setDbReady(true);
         setDbError('');
@@ -172,6 +202,10 @@ export default function App() {
 
   const createShipment = async (department: DepartmentId) => {
     setShowNew(false);
+    if (!isDepartmentEnabled(departmentSettings, department)) {
+      notify(`القسم «${getDepartmentShortName(departmentSettings, department)}» معطّل للمعاملات الجديدة.`, 'error');
+      return;
+    }
     try {
       const draft = createEmptyAggregate(department);
       const saved = await saveAggregate(draft);
@@ -213,7 +247,7 @@ export default function App() {
       const aggregates = (await Promise.all(selectedRows.map((shipment) => getAggregate(shipment.id)))).filter((value): value is ShipmentAggregate => Boolean(value));
       if (!aggregates.length) { notify('لا توجد معاملات لتصديرها.', 'info'); return; }
       downloadBlob(buildShipmentExportCsv(aggregates), makeExportFileName());
-      notify(`تم إنشاء CSV محلي لـ ${aggregates.length} معاملة.`, 'success');
+      notify(`تم إنشاء CSV محلي لـ ${formatNumber(aggregates.length)} معاملة.`, 'success');
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : 'فشل تصدير CSV.', 'error');
     }
@@ -230,14 +264,18 @@ export default function App() {
 
   const downloadTemplate = (department: DepartmentId) => {
     downloadBlob(buildHeaderOnlyTemplate(department), makeTemplateFileName(department));
-    notify(`تم تنزيل قالب العناوين فقط لقسم ${DEPARTMENTS[department].shortName}.`, 'success');
+    notify(`تم تنزيل قالب العناوين فقط لقسم ${getDepartmentShortName(departmentSettings, department)}.`, 'success');
+  };
+
+  const handleSaveDepartmentSettings = async (settings: DepartmentManagementSettings): Promise<void> => {
+    await saveDepartmentManagementSettings(settings);
   };
 
   const createBackup = async () => {
     try {
       const backup = await createBackupFile();
       triggerBackupDownload(backup.filename, backup.blob);
-      notify(`تم إنشاء ملف النسخ الاحتياطي الخارجي. يتضمن ${backup.recordCount} سجلاً تقنياً/محلياً. احفظه خارج الجهاز.`, 'success');
+      notify(`تم إنشاء ملف النسخ الاحتياطي الخارجي. يتضمن ${formatNumber(backup.recordCount)} سجلاً تقنياً/محلياً. احفظه خارج الجهاز.`, 'success');
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : 'تعذر إنشاء النسخة الاحتياطية.', 'error');
     }
@@ -276,8 +314,11 @@ export default function App() {
         setCurrentAggregate(null);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         break;
+      case 'departments':
+        openDepartmentManagement();
+        break;
       case 'new-transaction':
-        setShowNew(true);
+        openNewShipment();
         break;
       case 'data-tools':
         setShowImportExport(true);
@@ -311,11 +352,12 @@ export default function App() {
   const pageTitle = view === 'workflow'
     ? 'تفاصيل المعاملة'
     : view === 'reports' ? (reportInitialModule === 'audit' ? 'سجل النشاط والتدقيق' : 'التقارير والتحليلات')
-      : dashboardSection === 'transactions' ? 'جميع المعاملات' : 'لوحة المتابعة';
+      : view === 'departments' ? 'إدارة الأقسام'
+        : dashboardSection === 'transactions' ? 'جميع المعاملات' : 'لوحة المتابعة';
 
   return (
     <AppShell
-      activeItem={view === 'workflow' ? 'transactions' : view === 'reports' ? (reportInitialModule === 'audit' ? 'audit' : 'reports') : dashboardSection}
+      activeItem={view === 'workflow' ? 'transactions' : view === 'reports' ? (reportInitialModule === 'audit' ? 'audit' : 'reports') : view === 'departments' ? 'departments' : dashboardSection}
       title={pageTitle}
       breadcrumbs={view === 'workflow' ? workflowBreadcrumbs : dashboardBreadcrumbs}
       online={online}
@@ -329,6 +371,13 @@ export default function App() {
     >
       {dbError && !dbReady ? <main className="storage-error-page"><div className="error-symbol"><ShieldAlert size={32} /></div><h2>التخزين المحلي غير متاح</h2><p>{dbError}</p><p>لا يستخدم التطبيق localStorage كبديل لقاعدة البيانات. جرّب متصفحاً يدعم IndexedDB وعلى HTTPS أو localhost.</p><button className="btn btn-secondary" type="button" onClick={() => window.location.reload()}><RefreshCw size={15} /> إعادة المحاولة</button></main> : dbLoading && !dbReady ? <main className="startup-loading"><span className="spinner" /> جارٍ تهيئة قاعدة IndexedDB المحلية…</main> : (
         <>
+          {view === 'departments' && (
+            <DepartmentManagementPage
+              onSaveSettings={handleSaveDepartmentSettings}
+              onCreateTransaction={() => { setView('dashboard'); setDashboardSection('overview'); openNewShipment(); }}
+              notify={notify}
+            />
+          )}
           {view === 'workflow' && currentAggregate && (
             <WorkflowPage
               key={currentAggregate.shipment.id}
@@ -336,7 +385,7 @@ export default function App() {
               onBack={() => { setView(workflowReturnTo); setCurrentAggregate(null); void refreshDashboard(); }}
               onChanged={() => void refreshDashboard()}
               notify={notify}
-              onImport={() => setShowImport(true)}
+              onImport={openCsvImport}
               onTemplate={() => downloadTemplate(currentAggregate.shipment.department)}
               onExport={exportAggregate}
             />
@@ -354,8 +403,8 @@ export default function App() {
                 shipments={shipments}
                 stats={stats}
                 loading={dbLoading}
-                onNew={() => setShowNew(true)}
-                onImport={() => setShowImport(true)}
+                onNew={openNewShipment}
+                onImport={openCsvImport}
                 onBackup={() => void createBackup()}
                 onRestore={() => setShowBackup(true)}
                 onExport={(ids) => void exportAggregates(ids)}
@@ -369,10 +418,10 @@ export default function App() {
         </>
       )}
 
-      {showNew && <NewShipmentModal onClose={() => setShowNew(false)} onCreate={(department) => void createShipment(department)} />}
-      {showImportExport && <DataToolsModal onClose={() => setShowImportExport(false)} onImport={() => { setShowImportExport(false); setShowImport(true); }} onExportAll={() => { setShowImportExport(false); void exportAggregates([]); }} />}
-      {showImport && <CsvImportModal onClose={() => setShowImport(false)} onImported={(id) => void handleImported(id)} notify={notify} />}
-      {showBackup && <BackupRestoreModal onClose={() => setShowBackup(false)} onCreateBackup={() => void createBackup()} onRestored={async () => { setShowBackup(false); await refreshDashboard(); }} notify={notify} />}
+      {showNew && <NewShipmentModal onClose={() => setShowNew(false)} onCreate={(department) => void createShipment(department)} onManageDepartments={openDepartmentManagement} />}
+      {showImportExport && <DataToolsModal onClose={() => setShowImportExport(false)} onImport={() => { setShowImportExport(false); openCsvImport(); }} onExportAll={() => { setShowImportExport(false); void exportAggregates([]); }} />}
+      {showImport && <CsvImportModal onClose={() => setShowImport(false)} onImported={(id) => void handleImported(id)} notify={notify} onManageDepartments={openDepartmentManagement} />}
+      {showBackup && <BackupRestoreModal onClose={() => setShowBackup(false)} onCreateBackup={() => void createBackup()} onRestored={async () => { setShowBackup(false); await loadDepartmentManagementSettings(); await refreshDashboard(); }} notify={notify} />}
       {showPrivacy && <PrivacyModal onClose={() => setShowPrivacy(false)} />}
       {showUpdate && updateRegistration && <UpdateModal registration={updateRegistration} onClose={() => setShowUpdate(false)} />}
 

@@ -140,7 +140,7 @@ export function buildReportCsvBlob(
         rows.push(base(
           'سجل', section.title, refs[0]?.key ?? '', displayRow.title, '', '',
           displayRow.tableName ?? commonTable(refs), refs,
-          { subtitle: displayRow.subtitle, details: displayRow.details, tone: displayRow.tone ?? null },
+          { subtitle: displayRow.subtitle, details: displayRow.details.map(({ label, value }) => ({ label, value })), tone: displayRow.tone ?? null },
         ));
       }
       if (!(section.metrics?.length) && !(section.rows?.length) && section.emptyMessage) {

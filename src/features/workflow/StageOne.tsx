@@ -3,11 +3,14 @@ import { AlertTriangle, Box, Download, FileText, Layers3, Plus, Save, Trash2 } f
 import type { ChangeEvent } from 'react';
 import type { ContainerRecord, DepartmentId, ShipmentAggregate, ShipmentItem, ShipmentRecord, ShippingDocument } from '../../domain/types';
 import { DEPARTMENTS } from '../../domain/departments';
+import { getActiveDepartmentIds, getDepartmentDisplayName, getDepartmentShortName } from '../../domain/departmentManagement';
+import { useDepartmentSettings } from '../departments/useDepartmentSettings';
 import { createEmptyItem } from '../../domain/createAggregate';
 import { calculateTotalQuantity } from '../../domain/calculations';
 import { formatBytes, createShippingDocument } from '../../services/attachment';
-import { Button, ErrorList, Field, Notice, SectionCard, SelectInput, TextArea, TextInput } from '../../components/ui';
+import { Button, ErrorList, Field, Notice, SectionCard, SelectInput, TextArea, TextInput, WesternNumber } from '../../components/ui';
 import { Modal } from '../../components/ui';
+import { formatDateValue, formatNumber } from '../../utils/format';
 
 interface Props {
   aggregate: ShipmentAggregate;
@@ -34,8 +37,13 @@ export default function StageOne(props: Props) {
   const [containerEditor, setContainerEditor] = useState<ContainerRecord | null | 'new'>(null);
   const [itemEditor, setItemEditor] = useState<ShipmentItem | null | 'new'>(null);
   const [attachmentError, setAttachmentError] = useState('');
+  const settings = useDepartmentSettings();
   const shipment = aggregate.shipment;
   const department = DEPARTMENTS[shipment.department];
+  const selectableDepartmentIds = getActiveDepartmentIds(settings);
+  if (!settings.departments[shipment.department].enabled && !selectableDepartmentIds.includes(shipment.department)) {
+    selectableDepartmentIds.unshift(shipment.department);
+  }
   const hasLineData = aggregate.items.length > 0 || aggregate.containers.length > 0;
 
   const onFileSelected = (event: ChangeEvent<HTMLInputElement>) => {
@@ -58,13 +66,13 @@ export default function StageOne(props: Props) {
       >
         <div className="local-reference-row">
           <span>مرجع محلي لهذا المتصفح</span><strong className="mono">{shipment.localReference}</strong>
-          {shipment.externalReference && <span className="external-reference">مرجع خارجي: <b>{shipment.externalReference}</b></span>}
+          {shipment.externalReference && <span className="external-reference">مرجع خارجي: <b dir="ltr">{shipment.externalReference}</b></span>}
         </div>
         {readOnly && <Notice tone="warning">هذه المعاملة للقراءة فقط بعد إنشاء سجل الإفراج المحلي.</Notice>}
         <div className="form-grid">
           <Field label="القسم المختص" required hint={hasLineData ? 'مقفل بعد إضافة أصناف أو حاويات لمنع خلط بيانات الأقسام.' : 'اختر القسم الذي يحدد الحقول ومسار المستودع والفحص.'}>
             <SelectInput value={shipment.department} disabled={readOnly || hasLineData} onChange={(event) => props.onDepartmentChange(event.target.value as DepartmentId)}>
-              {Object.values(DEPARTMENTS).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+              {selectableDepartmentIds.map((id) => <option value={id} key={id}>{getDepartmentDisplayName(settings, id)}{settings.departments[id].enabled ? '' : ' — معطّل للمعاملات الجديدة'}</option>)}
             </SelectInput>
           </Field>
           <Field label="تاريخ التسجيل"><TextInput type="date" value={shipment.submissionDate} disabled={readOnly} onChange={(event) => props.onShipmentChange({ submissionDate: event.target.value })} /></Field>
@@ -108,11 +116,11 @@ export default function StageOne(props: Props) {
         )}
       </SectionCard>
 
-      <SectionCard title={<><Box size={19} /> الحاويات وبوالص الشحن ({aggregate.containers.length})</>} description="تُسجّل قيمة الحرارة المطلوبة، لكن قرار المطابقة الفعلية يُدخل في المرحلة الثانية." actions={<Button size="sm" disabled={readOnly} onClick={() => setContainerEditor('new')}><Plus size={15} /> إضافة حاوية</Button>}>
+      <SectionCard title={<><Box size={19} /> الحاويات وبوالص الشحن (<WesternNumber value={aggregate.containers.length} />)</>} description="تُسجّل قيمة الحرارة المطلوبة، لكن قرار المطابقة الفعلية يُدخل في المرحلة الثانية." actions={<Button size="sm" disabled={readOnly} onClick={() => setContainerEditor('new')}><Plus size={15} /> إضافة حاوية</Button>}>
         {aggregate.containers.length === 0 ? <div className="compact-empty">لا توجد حاويات. يمكن حفظ الأصناف دون حاوية ثم ربطها لاحقاً.</div> : (
           <div className="container-grid">{aggregate.containers.map((container) => (
             <article className="container-card" key={container.id}>
-              <div className="container-card-heading"><strong className="mono">{container.containerNo}</strong><span>{container.requiredTempC === null ? 'حرارة غير محددة' : `${container.requiredTempC}°C مطلوب`}</span></div>
+              <div className="container-card-heading"><strong className="mono">{container.containerNo}</strong><span>{container.requiredTempC === null ? 'حرارة غير محددة' : <><WesternNumber value={container.requiredTempC} />°C مطلوب</>}</span></div>
               <p>الختم: {container.sealNo || '—'} · بوليصة: {container.billOfLadingNo || '—'}</p>
               <small>{container.containerType || 'نوع غير محدد'}</small>
               <div className="small-actions"><Button size="sm" variant="quiet" disabled={readOnly} onClick={() => setContainerEditor(container)}>تعديل</Button><Button size="sm" variant="quiet" disabled={readOnly} onClick={() => props.onDeleteContainer(container.id)}><Trash2 size={14} /> حذف</Button></div>
@@ -121,15 +129,15 @@ export default function StageOne(props: Props) {
         )}
       </SectionCard>
 
-      <SectionCard title={<><Layers3 size={19} /> الأصناف والتشغيلات ({aggregate.items.length})</>} description="كل صف تشغيلة مستقلة، مرتبطة بالفاتورة والحاوية إن وجدت." actions={<Button size="sm" disabled={readOnly} onClick={() => setItemEditor('new')}><Plus size={15} /> إضافة صنف / تشغيلة</Button>}>
+      <SectionCard title={<><Layers3 size={19} /> الأصناف والتشغيلات (<WesternNumber value={aggregate.items.length} />)</>} description="كل صف تشغيلة مستقلة، مرتبطة بالفاتورة والحاوية إن وجدت." actions={<Button size="sm" disabled={readOnly} onClick={() => setItemEditor('new')}><Plus size={15} /> إضافة صنف / تشغيلة</Button>}>
         {aggregate.items.length === 0 ? <div className="compact-empty"><span>لا توجد أصناف محفوظة.</span><div className="empty-actions"><Button size="sm" onClick={() => setItemEditor('new')} disabled={readOnly}><Plus size={14} /> إدخال يدوي</Button><Button size="sm" variant="secondary" onClick={props.onImport}><Download size={14} /> استيراد CSV</Button><Button size="sm" variant="quiet" onClick={props.onTemplate}>قالب عناوين فقط</Button></div></div> : (
           <div className="table-scroll"><table className="records-table items-table"><thead><tr><th>الفاتورة</th><th>الصنف / المادة</th><th>التشغيلة</th><th>الحاوية</th><th>الكمية</th><th>الصلاحية</th><th>الإجراء</th></tr></thead><tbody>
-            {aggregate.items.map((item) => <tr key={item.id}><td>{item.invoiceNo}<small className="cell-sub">{item.invoiceDate || 'تاريخ غير محدد'}</small></td><td><strong>{item.itemName}</strong><small className="cell-sub">{item.materialCode || item.hsCode || '—'}</small></td><td className="mono">{item.batchNo}</td><td>{aggregate.containers.find((container) => container.id === item.containerId)?.containerNo || '—'}</td><td>{item.totalQty.toLocaleString('ar-YE')} {item.uom}</td><td>{item.expiryDate || '—'}</td><td><div className="row-actions"><Button size="sm" variant="quiet" disabled={readOnly} onClick={() => setItemEditor(item)}>تعديل</Button><button className="icon-button danger-icon" type="button" disabled={readOnly} aria-label="حذف الصنف" onClick={() => props.onDeleteItem(item.id)}><Trash2 size={15} /></button></div></td></tr>)}
+            {aggregate.items.map((item) => <tr key={item.id}><td dir="ltr">{item.invoiceNo}<small className="cell-sub">{item.invoiceDate ? formatDateValue(item.invoiceDate) : 'تاريخ غير محدد'}</small></td><td><strong>{item.itemName}</strong><small className="cell-sub">{item.materialCode || item.hsCode || '—'}</small></td><td className="mono">{item.batchNo}</td><td className="mono">{aggregate.containers.find((container) => container.id === item.containerId)?.containerNo || '—'}</td><td><WesternNumber value={item.totalQty} /> {item.uom}</td><td>{item.expiryDate ? formatDateValue(item.expiryDate) : '—'}</td><td><div className="row-actions"><Button size="sm" variant="quiet" disabled={readOnly} onClick={() => setItemEditor(item)}>تعديل</Button><button className="icon-button danger-icon" type="button" disabled={readOnly} aria-label="حذف الصنف" onClick={() => props.onDeleteItem(item.id)}><Trash2 size={15} /></button></div></td></tr>)}
           </tbody></table></div>
         )}
       </SectionCard>
 
-      <SectionCard title={<><FileText size={18} /> المستندات والمرفقات المحلية ({aggregate.shippingDocuments.length})</>} description="المرفقات تحفظ كـ Blobs داخل IndexedDB وتدخل ضمن ملف النسخ الاحتياطي.">
+      <SectionCard title={<><FileText size={18} /> المستندات والمرفقات المحلية (<WesternNumber value={aggregate.shippingDocuments.length} />)</>} description="المرفقات تحفظ كـ Blobs داخل IndexedDB وتدخل ضمن ملف النسخ الاحتياطي.">
         <div className="attachment-toolbar"><label className={`file-button ${readOnly ? 'is-disabled' : ''}`}><Plus size={15} /> إرفاق مستند<input type="file" disabled={readOnly} onChange={onFileSelected} /></label><span className="field-hint">حد أقصى 5 ميغابايت لكل ملف</span></div>
         {attachmentError && <Notice tone="danger">{attachmentError}</Notice>}
         {aggregate.shippingDocuments.length ? <ul className="attachment-list">{aggregate.shippingDocuments.map((document) => <li key={document.id}><FileText size={16} /><span>{document.name}<small>{formatBytes(document.sizeBytes)}</small></span><Button variant="quiet" size="sm" disabled={readOnly} onClick={() => props.onDeleteDocument(document.id)}><Trash2 size={14} /> حذف</Button></li>)}</ul> : <div className="field-hint">لا توجد مرفقات.</div>}
@@ -167,6 +175,7 @@ function ContainerEditor({ initial, shipmentId, onClose, onSave }: { initial: Co
 }
 
 function ItemEditor({ initial, department, shipmentId, containers, onClose, onSave }: { initial: ShipmentItem | null; department: DepartmentId; shipmentId: string; containers: ContainerRecord[]; onClose: () => void; onSave: (item: ShipmentItem) => void }) {
+  const settings = useDepartmentSettings();
   const [form, setForm] = useState<ShipmentItem>(initial ?? createEmptyItem(shipmentId));
   const [error, setError] = useState('');
   const patch = (data: Partial<ShipmentItem>) => setForm((current) => ({ ...current, ...data }));
@@ -175,7 +184,7 @@ function ItemEditor({ initial, department, shipmentId, containers, onClose, onSa
     if (!Number.isFinite(form.qtyPaid) || form.qtyPaid < 0 || !Number.isFinite(form.qtyBonus) || form.qtyBonus < 0) { setError('الكميات يجب أن تكون أرقاماً غير سالبة.'); return; }
     onSave({ ...form, invoiceNo: form.invoiceNo.trim(), itemName: form.itemName.trim(), batchNo: form.batchNo.trim(), totalQty: calculateTotalQuantity(form.qtyPaid, form.qtyBonus) });
   };
-  return <Modal title={initial ? 'تعديل الصنف / التشغيلة' : `إضافة صنف — ${DEPARTMENTS[department].shortName}`} subtitle="لن تُملأ نتيجة التفتيش أو المختبر تلقائياً." onClose={onClose} wide footer={<><Button variant="quiet" onClick={onClose}>إلغاء</Button><Button onClick={submit}><Save size={15} /> حفظ بيانات الصنف</Button></>}>
+  return <Modal title={initial ? 'تعديل الصنف / التشغيلة' : `إضافة صنف — ${getDepartmentShortName(settings, department)}`} subtitle="لن تُملأ نتيجة التفتيش أو المختبر تلقائياً." onClose={onClose} wide footer={<><Button variant="quiet" onClick={onClose}>إلغاء</Button><Button onClick={submit}><Save size={15} /> حفظ بيانات الصنف</Button></>}>
     <div className="form-grid">
       <Field label="رقم الفاتورة" required><TextInput value={form.invoiceNo} onChange={(event) => patch({ invoiceNo: event.target.value })} /></Field>
       <Field label="تاريخ الفاتورة"><TextInput type="date" value={form.invoiceDate} onChange={(event) => patch({ invoiceDate: event.target.value })} /></Field>
@@ -188,7 +197,7 @@ function ItemEditor({ initial, department, shipmentId, containers, onClose, onSa
       <Field label="وحدة القياس"><TextInput value={form.uom} onChange={(event) => patch({ uom: event.target.value })} /></Field>
       <Field label="الكمية الأساسية" required><TextInput type="number" min="0" step="any" value={form.qtyPaid} onChange={(event) => patch({ qtyPaid: Number(event.target.value) })} /></Field>
       <Field label="الكمية المجانية / البونص"><TextInput type="number" min="0" step="any" value={form.qtyBonus} onChange={(event) => patch({ qtyBonus: Number(event.target.value) })} /></Field>
-      <Field label="الإجمالي المحسوب"><TextInput value={calculateTotalQuantity(form.qtyPaid, form.qtyBonus)} readOnly /></Field>
+      <Field label="الإجمالي المحسوب"><TextInput value={formatNumber(calculateTotalQuantity(form.qtyPaid, form.qtyBonus))} readOnly dir="ltr" /></Field>
       <Field label="سعر الوحدة بالدولار"><TextInput type="number" min="0" step="0.01" value={form.unitPriceUsd ?? ''} onChange={(event) => patch({ unitPriceUsd: event.target.value === '' ? null : Number(event.target.value) })} /></Field>
       <Field label="تاريخ التصنيع"><TextInput type="month" value={form.manufacturingDate} onChange={(event) => patch({ manufacturingDate: event.target.value })} /></Field>
       <Field label="تاريخ الانتهاء / إعادة الاختبار"><TextInput type="month" value={form.expiryDate} onChange={(event) => patch({ expiryDate: event.target.value })} /></Field>

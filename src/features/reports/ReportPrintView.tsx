@@ -1,4 +1,7 @@
 import type { ReportDisplayRow, ReportMetricRow } from './reportCatalog';
+import { WesternNumber } from '../../components/ui';
+import { formatDateTime } from '../../utils/format';
+import { formatReportDetailValue, reportDetailDirection } from './reportPresentation';
 import type { ReportSourceRef } from './reportTypes';
 import { getReportFilterMetadata, type ReportExportEntry } from './reportExports';
 
@@ -10,15 +13,7 @@ interface ReportPrintViewProps {
 }
 
 function formatDate(value: string): string {
-  try {
-    return new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
-  } catch {
-    return value;
-  }
-}
-
-function formatValue(value: number): string {
-  return value.toLocaleString('ar-YE', { maximumFractionDigits: 3 });
+  return formatDateTime(value, value);
 }
 
 function rowSourceRefs(row: ReportDisplayRow): readonly ReportSourceRef[] {
@@ -30,7 +25,7 @@ function SourceReferences({ refs }: { refs: readonly ReportSourceRef[] }) {
   if (!refs.length) return <span className="report-print-no-ref">لا يوجد مرجع مصدر في هذا الصف</span>;
   return (
     <ul className="report-print-source-refs">
-      {refs.map((ref, index) => <li key={`${ref.table}:${ref.key}:${index}`}><code>{ref.table} / {ref.key}</code></li>)}
+      {refs.map((ref, index) => <li key={`${ref.table}:${ref.key}:${index}`}><code dir="ltr">{ref.table} / {ref.key}</code></li>)}
     </ul>
   );
 }
@@ -45,10 +40,10 @@ function MetricTable({ sectionTitle, metrics }: { sectionTitle: string; metrics:
           {metrics.map((metric) => (
             <tr key={metric.id}>
               <th scope="row">{metric.label}</th>
-              <td>{formatValue(metric.value)}</td>
+              <td><WesternNumber value={metric.value} options={{ maximumFractionDigits: 3 }} /></td>
               <td>{metric.unit}</td>
-              <td>{metric.denominator === undefined ? '—' : formatValue(metric.denominator)}</td>
-              <td>{metric.sourceRefs.length.toLocaleString('ar-YE')}</td>
+              <td>{metric.denominator === undefined ? '—' : <WesternNumber value={metric.denominator} options={{ maximumFractionDigits: 3 }} />}</td>
+              <td><WesternNumber value={metric.sourceRefs.length} /></td>
               <td><SourceReferences refs={metric.sourceRefs} /></td>
               <td>{metric.explanation || '—'}</td>
             </tr>
@@ -68,11 +63,11 @@ function DisplayRowTable({ sectionTitle, rows }: { sectionTitle: string; rows: r
         <tbody>
           {rows.map((row, index) => (
             <tr key={`${row.sourceRef?.table ?? row.tableName ?? 'record'}:${row.sourceRef?.key ?? index}:${index}`}>
-              <th scope="row">{row.title}</th>
-              <td>{row.subtitle}</td>
+              <th scope="row"><bdi dir="auto">{row.title}</bdi></th>
+              <td><bdi dir="auto">{row.subtitle}</bdi></td>
               <td>
                 {row.details.length ? <dl className="report-print-details">{row.details.map((detail, detailIndex) => (
-                  <div key={`${detail.label}:${detailIndex}`}><dt>{detail.label}</dt><dd>{detail.value}</dd></div>
+                  <div key={`${detail.label}:${detailIndex}`}><dt>{detail.label}</dt><dd><bdi dir={reportDetailDirection(detail.label)}>{formatReportDetailValue(detail)}</bdi></dd></div>
                 ))}</dl> : '—'}
               </td>
               <td><SourceReferences refs={rowSourceRefs(row)} /></td>

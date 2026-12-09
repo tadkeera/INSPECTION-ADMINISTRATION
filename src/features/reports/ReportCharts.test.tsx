@@ -51,7 +51,7 @@ describe('interactive report charts', () => {
     expect(within(table).getByRole('columnheader', { name: 'سجلات المصدر' })).toBeInTheDocument();
     const row = within(table).getByRole('row', { name: /الأدوية/ });
     expect(row).toHaveTextContent('الأدوية');
-    expect(row).toHaveTextContent(departmentMetric.value.toLocaleString('ar-YE', { maximumFractionDigits: 3 }));
+    expect(within(row).getAllByRole('cell')[0]).toHaveTextContent('2');
     expect(row).toHaveTextContent('معاملة');
 
     await user.click(within(row).getByRole('button', { name: 'المصادر' }));

@@ -9,12 +9,15 @@ import { releaseSourceFingerprint, wholeAggregateFingerprint, registrationFinger
 import { DATABASE_SCHEMA_VERSION, APP_VERSION } from '../domain/constants';
 import { makeId, makeLocalReference } from '../utils/id';
 import { nowIso } from '../utils/date';
+import { assertDepartmentEnabledForNewRecord } from '../services/departmentManagement';
 
-const childTables = [
-  db.containers, db.shipmentItems, db.fieldInspections, db.containerInspections,
-  db.itemInspections, db.warehouseInspections, db.sampleRecords, db.custodyEvents,
-  db.laboratoryResults, db.releaseCertificates, db.transportPermits, db.shippingDocuments,
-] as const;
+function childTables(database: InspectionDatabase) {
+  return [
+    database.containers, database.shipmentItems, database.fieldInspections, database.containerInspections,
+    database.itemInspections, database.warehouseInspections, database.sampleRecords, database.custodyEvents,
+    database.laboratoryResults, database.releaseCertificates, database.transportPermits, database.shippingDocuments,
+  ] as const;
+}
 
 function assertUnique(values: string[], label: string): void {
   if (new Set(values).size !== values.length) throw new Error(`توجد معرّفات مكررة في ${label}.`);
@@ -93,9 +96,8 @@ function audit(action: string, entityType: string, entityId: string, summary: st
   return { id: makeId('audit'), timestamp: nowIso(), action, entityType, entityId, summary };
 }
 
-export async function saveAggregate(aggregate: ShipmentAggregate): Promise<ShipmentAggregate> {
+export async function saveAggregate(aggregate: ShipmentAggregate, database: InspectionDatabase = db): Promise<ShipmentAggregate> {
   assertAggregateRelations(aggregate);
-  const database = db;
   const saved = structuredClone(aggregate);
   const now = nowIso();
   saved.shipment = {
@@ -104,8 +106,9 @@ export async function saveAggregate(aggregate: ShipmentAggregate): Promise<Shipm
     workflowStatus: getWorkflowStatus(saved),
   };
 
-  await database.transaction('rw', [...childTables, database.shipments, database.auditLogs], async () => {
+  await database.transaction('rw', [...childTables(database), database.shipments, database.auditLogs, database.applicationSettings], async () => {
     const existing = await aggregateInsideTransaction(database, saved.shipment.id);
+    if (!existing) await assertDepartmentEnabledForNewRecord(saved.shipment.department, database);
     if (existing?.releaseCertificate && wholeAggregateFingerprint(existing) !== wholeAggregateFingerprint(saved)) {
       throw new Error('المعاملة مقفلة بعد إنشاء سجل الإفراج المحلي؛ لا يمكن تعديلها.');
     }
@@ -178,7 +181,7 @@ export async function listImportHistory(): Promise<ImportHistory[]> {
 }
 
 export async function deleteShipment(shipmentId: string): Promise<void> {
-  await db.transaction('rw', [...childTables, db.shipments, db.auditLogs], async () => {
+  await db.transaction('rw', [...childTables(db), db.shipments, db.auditLogs], async () => {
     const certificate = await db.releaseCertificates.where('shipmentId').equals(shipmentId).first();
     if (certificate) throw new Error('لا يمكن حذف معاملة لها سجل إفراج محلي؛ احتفظ بها في الأرشيف المحلي.');
     await db.shipments.delete(shipmentId);
@@ -332,24 +335,25 @@ export function makeEmptyImportHistory(
   };
 }
 
-export async function importAggregateTransaction(aggregate: ShipmentAggregate, history: ImportHistory): Promise<void> {
+export async function importAggregateTransaction(aggregate: ShipmentAggregate, history: ImportHistory, database: InspectionDatabase = db): Promise<void> {
   assertAggregateRelations(aggregate);
-  await db.transaction('rw', [...childTables, db.shipments, db.auditLogs, db.importHistory], async () => {
-    const duplicate = await db.shipments.where('localReference').equals(aggregate.shipment.localReference).first();
+  await database.transaction('rw', [...childTables(database), database.shipments, database.auditLogs, database.importHistory, database.applicationSettings], async () => {
+    await assertDepartmentEnabledForNewRecord(aggregate.shipment.department, database);
+    const duplicate = await database.shipments.where('localReference').equals(aggregate.shipment.localReference).first();
     if (duplicate) throw new Error('يوجد مرجع محلي مطابق بالفعل.');
-    await db.shipments.add(aggregate.shipment);
-    if (aggregate.containers.length) await db.containers.bulkAdd(aggregate.containers);
-    if (aggregate.items.length) await db.shipmentItems.bulkAdd(aggregate.items);
-    await db.fieldInspections.add(aggregate.fieldInspection);
-    if (aggregate.containerInspections.length) await db.containerInspections.bulkAdd(aggregate.containerInspections);
-    if (aggregate.itemInspections.length) await db.itemInspections.bulkAdd(aggregate.itemInspections);
-    await db.warehouseInspections.add(aggregate.warehouseInspection);
-    if (aggregate.samples.length) await db.sampleRecords.bulkAdd(aggregate.samples);
-    if (aggregate.custodyEvents.length) await db.custodyEvents.bulkAdd(aggregate.custodyEvents);
-    if (aggregate.laboratoryResults.length) await db.laboratoryResults.bulkAdd(aggregate.laboratoryResults);
-    if (aggregate.shippingDocuments.length) await db.shippingDocuments.bulkAdd(aggregate.shippingDocuments);
-    await db.importHistory.add(history);
-    await db.auditLogs.add(audit('csv_import', 'shipment', aggregate.shipment.id, `استيراد ${history.importedRows} صفوف من ملف CSV.`));
+    await database.shipments.add(aggregate.shipment);
+    if (aggregate.containers.length) await database.containers.bulkAdd(aggregate.containers);
+    if (aggregate.items.length) await database.shipmentItems.bulkAdd(aggregate.items);
+    await database.fieldInspections.add(aggregate.fieldInspection);
+    if (aggregate.containerInspections.length) await database.containerInspections.bulkAdd(aggregate.containerInspections);
+    if (aggregate.itemInspections.length) await database.itemInspections.bulkAdd(aggregate.itemInspections);
+    await database.warehouseInspections.add(aggregate.warehouseInspection);
+    if (aggregate.samples.length) await database.sampleRecords.bulkAdd(aggregate.samples);
+    if (aggregate.custodyEvents.length) await database.custodyEvents.bulkAdd(aggregate.custodyEvents);
+    if (aggregate.laboratoryResults.length) await database.laboratoryResults.bulkAdd(aggregate.laboratoryResults);
+    if (aggregate.shippingDocuments.length) await database.shippingDocuments.bulkAdd(aggregate.shippingDocuments);
+    await database.importHistory.add(history);
+    await database.auditLogs.add(audit('csv_import', 'shipment', aggregate.shipment.id, `استيراد ${history.importedRows} صفوف من ملف CSV.`));
   });
 }
 

@@ -2,9 +2,11 @@ import type { DepartmentId, ItemInspectionRecord, LaboratoryResult, ShipmentAggr
 import type { ParsedCsv, ParsedCsvRow } from './csvParser';
 import { createEmptyAggregate, createEmptyItem } from '../domain/createAggregate';
 import { validateCsvImportRow } from '../domain/validation';
-import { DEPARTMENTS, isDepartmentId } from '../domain/departments';
+import { isDepartmentId } from '../domain/departments';
+import { getCurrentDepartmentDisplayName } from '../domain/departmentManagementRegistry';
 import { makeId } from '../utils/id';
 import { todayIso } from '../utils/date';
+import { formatNumber } from '../utils/format';
 import { calculateTotalQuantity } from '../domain/calculations';
 import { db } from '../db/database';
 import type { CsvRowIssue } from '../domain/types';
@@ -61,7 +63,7 @@ export function buildImportPreview(parsed: ParsedCsv, selectedDepartment: Depart
     if (key !== '||') {
       const previous = seenRows.get(key);
       if (previous) {
-        rowIssues.push({ rowNumber: sourceRow.rowNumber, field: 'duplicate', message: `تكرار صف داخل الملف (يشبه الصف ${previous}).` });
+        rowIssues.push({ rowNumber: sourceRow.rowNumber, field: 'duplicate', message: `تكرار صف داخل الملف (يشبه الصف ${formatNumber(previous, { useGrouping: false })}).` });
         rowIssueNumbers.add(sourceRow.rowNumber);
         duplicateRows.add(sourceRow.rowNumber);
       } else seenRows.set(key, sourceRow.rowNumber);
@@ -258,7 +260,7 @@ export async function findExistingItemDuplicates(preview: ImportPreview): Promis
 }
 
 export function importPreviewDepartmentLabel(department: DepartmentId): string {
-  return DEPARTMENTS[department].name;
+  return getCurrentDepartmentDisplayName(department);
 }
 
 export function createDepartmentFromCsv(parsed: ParsedCsv, fallback: DepartmentId): DepartmentId {

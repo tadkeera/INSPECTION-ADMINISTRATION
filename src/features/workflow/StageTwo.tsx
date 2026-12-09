@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Check, Crosshair, MapPin, ShieldAlert, Thermometer, Truck } from 'lucide-react';
 import type { ContainerInspectionRecord, FieldInspectionRecord, ItemInspectionRecord, ShipmentAggregate } from '../../domain/types';
-import { Button, ErrorList, Field, Notice, SectionCard, SelectInput, TextArea, TextInput } from '../../components/ui';
+import { Button, ErrorList, Field, Notice, SectionCard, SelectInput, TextArea, TextInput, WesternNumber } from '../../components/ui';
+import { formatDateTime } from '../../utils/format';
 
 interface Props {
   aggregate: ShipmentAggregate;
@@ -52,10 +53,10 @@ export default function StageTwo({ aggregate, errors, onFieldChange, onContainer
           <Field label="ملاحظات عامة للمحضر" className="span-2"><TextArea rows={2} value={field.notes} onChange={(event) => onFieldChange({ notes: event.target.value })} /></Field>
         </div>
         <div className="gps-panel">
-          <div className="gps-copy"><MapPin size={18} /><div><strong>موقع المعاينة</strong><small>{field.gps ? `تم تسجيل إحداثيات فعلية بدقة تقريبية ${Math.round(field.gps.accuracyMeters)} متر · ${new Date(field.gps.capturedAt).toLocaleString('ar-YE')}` : 'لا توجد إحداثيات محفوظة. يلزم إذن المتصفح ومصدر موقع فعلي.'}</small></div></div>
+          <div className="gps-copy"><MapPin size={18} /><div><strong>موقع المعاينة</strong><small>{field.gps ? <>تم تسجيل إحداثيات فعلية بدقة تقريبية <WesternNumber value={Math.round(field.gps.accuracyMeters)} /> متر · {formatDateTime(field.gps.capturedAt)}</> : 'لا توجد إحداثيات محفوظة. يلزم إذن المتصفح ومصدر موقع فعلي.'}</small></div></div>
           <Button variant="secondary" size="sm" onClick={captureLocation} disabled={gpsState === 'loading'}><MapPin size={15} />{gpsState === 'loading' ? 'جارٍ تحديد الموقع…' : field.gps ? 'تحديث الموقع' : 'التقاط الموقع فعلياً'}</Button>
         </div>
-        {field.gps && <div className="gps-coordinates" dir="ltr">{field.gps.latitude.toFixed(6)}, {field.gps.longitude.toFixed(6)} <span>±{Math.round(field.gps.accuracyMeters)} m</span></div>}
+        {field.gps && <div className="gps-coordinates" dir="ltr"><WesternNumber value={field.gps.latitude} options={{ useGrouping: false, minimumFractionDigits: 6, maximumFractionDigits: 6 }} />, <WesternNumber value={field.gps.longitude} options={{ useGrouping: false, minimumFractionDigits: 6, maximumFractionDigits: 6 }} /> <span>±<WesternNumber value={Math.round(field.gps.accuracyMeters)} options={{ useGrouping: false }} /> m</span></div>}
         {gpsState === 'error' && <Notice tone="warning">{gpsError}</Notice>}
       </SectionCard>
 
@@ -65,7 +66,7 @@ export default function StageTwo({ aggregate, errors, onFieldChange, onContainer
             const current = aggregate.containerInspections.find((row) => row.containerId === container.id);
             if (!current) return null;
             return <article className="inspection-card" key={container.id}>
-              <div className="inspection-card-heading"><strong className="mono">{container.containerNo}</strong><span>{container.requiredTempC === null ? 'المطلوب غير محدد' : `المطلوب ${container.requiredTempC}°C`}</span></div>
+              <div className="inspection-card-heading"><strong className="mono">{container.containerNo}</strong><span>{container.requiredTempC === null ? 'المطلوب غير محدد' : <>المطلوب <WesternNumber value={container.requiredTempC} />°C</>}</span></div>
               <Field label="رقم الختم المسجل"><TextInput value={container.sealNo} readOnly /></Field>
               <div className="form-grid compact-grid">
                 <Field label="سلامة الختم" required><SelectInput value={current.sealStatus} onChange={(event) => onContainerCheckChange({ ...current, sealStatus: event.target.value as ContainerInspectionRecord['sealStatus'] })}><option value="pending">لم يُفحص</option><option value="intact">سليم</option><option value="broken">غير سليم</option></SelectInput></Field>
@@ -86,7 +87,7 @@ export default function StageTwo({ aggregate, errors, onFieldChange, onContainer
             if (!check) return null;
             return <tr key={item.id}>
               <td><strong>{item.itemName}</strong><small className="cell-sub mono">{item.batchNo}</small></td>
-              <td>{item.totalQty.toLocaleString('ar-YE')} {item.uom}</td>
+              <td><WesternNumber value={item.totalQty} /> {item.uom}</td>
               <td><TextInput className="table-input" type="number" min="0" step="any" value={check.actualQuantity ?? ''} onChange={(event) => onItemCheckChange({ ...check, actualQuantity: event.target.value === '' ? null : Number(event.target.value) })} /></td>
               <td><SelectInput className={`table-select status-select-${check.status}`} value={check.status} onChange={(event) => onItemCheckChange({ ...check, status: event.target.value as ItemInspectionRecord['status'] })}><option value="pending">غير مفحوص</option><option value="conforming">مطابق ظاهرياً</option><option value="nonconforming">غير مطابق</option><option value="seized">محرز / محجوز</option></SelectInput></td>
               <td><SelectInput className="table-select" value={check.sampleCollected === null ? '' : check.sampleCollected ? 'yes' : 'no'} onChange={(event) => onItemCheckChange({ ...check, sampleCollected: event.target.value === '' ? null : event.target.value === 'yes' })}><option value="">غير محدد</option><option value="yes">نعم</option><option value="no">لا</option></SelectInput></td>

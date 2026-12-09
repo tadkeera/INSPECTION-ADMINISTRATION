@@ -6,10 +6,13 @@ import type {
   ShipmentRecord, ShippingDocument, WarehouseInspectionRecord,
 } from '../../domain/types';
 import { DEPARTMENTS } from '../../domain/departments';
+import { isDepartmentEnabled } from '../../domain/departmentManagement';
+import { useDepartmentSettings } from '../departments/useDepartmentSettings';
 import { completeStage } from '../../domain/workflow';
 import { isStage1Complete, isStage2Complete, isStage3Complete, isStage4Complete } from '../../domain/validation';
 import { makeId } from '../../utils/id';
 import { nowIso } from '../../utils/date';
+import { formatNumber } from '../../utils/format';
 import { appendAuditLog, getAggregate, issueLocalPermit, issueLocalRelease, saveAggregate } from '../../db/repository';
 import { validateStage1, validateStage2, validateStage3, validateStage4 } from '../../domain/validation';
 import type { SaveState } from '../../components/ui';
@@ -49,6 +52,7 @@ function getStageValidationErrors(aggregate: ShipmentAggregate, stage: StageNumb
 
 export default function WorkflowPage(props: Props) {
   const [aggregate, setAggregate] = useState<ShipmentAggregate>(props.initialAggregate);
+  const departmentSettings = useDepartmentSettings();
   const [activeStage, setActiveStage] = useState<StageNumber>(() => firstIncompleteStage(props.initialAggregate));
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [saveError, setSaveError] = useState('');
@@ -142,12 +146,12 @@ export default function WorkflowPage(props: Props) {
       summary?.focus({ preventScroll: true });
       const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       summary?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
-      props.notify(`تعذّر اعتماد المرحلة ${stage}. راجع قائمة التحقق (${errors.length} متطلبات).`, 'error');
+      props.notify(`تعذّر اعتماد المرحلة ${formatNumber(stage)}. راجع قائمة التحقق (${formatNumber(errors.length)} متطلبات).`, 'error');
       return;
     }
     try {
       const completed = completeStage(aggregate, stage);
-      void immediateSave(completed, `تم حفظ واعتماد المرحلة ${stage} محلياً.`, stage);
+      void immediateSave(completed, `تم حفظ واعتماد المرحلة ${formatNumber(stage)} محلياً.`, stage);
     } catch (cause) {
       props.notify(cause instanceof Error ? cause.message : 'لم تكتمل متطلبات المرحلة.', 'error');
     }
@@ -170,6 +174,10 @@ export default function WorkflowPage(props: Props) {
   const updateShipment = (patch: Partial<ShipmentRecord>) => changeAggregate({ ...aggregate, shipment: { ...aggregate.shipment, ...patch } });
   const changeDepartment = (department: DepartmentId) => {
     if (department === aggregate.shipment.department || readOnly) return;
+    if (!isDepartmentEnabled(departmentSettings, department)) {
+      props.notify('لا يمكن نقل المعاملة إلى قسم معطّل للمعاملات الجديدة.', 'error');
+      return;
+    }
     const hasSpecialtyData = Boolean(aggregate.shipment.lcNumber || aggregate.shipment.bankName || aggregate.shipment.qualityCert || aggregate.shipment.calibrationReq || aggregate.shipment.materialCategory || aggregate.shipment.precursorControl || aggregate.shipment.cotoRef || aggregate.shipment.mohMemoNo || aggregate.shipment.ncgsRef || aggregate.shipment.clearingAgent);
     if (hasSpecialtyData && !window.confirm('سيُمسح فقط محتوى الحقول الخاصة بالقسم الحالي، مع الإبقاء على البيانات العامة. هل تريد التغيير؟')) return;
     const next = structuredClone(aggregate);

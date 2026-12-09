@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Info, LoaderCircle, X } from 'lucide-react';
+import { formatNumber } from '../utils/format';
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'unavailable';
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
@@ -34,6 +35,14 @@ export function EmptyState({ icon, title, description, actions, className = '' }
       {actions && <div className="empty-actions">{actions}</div>}
     </div>
   );
+}
+
+export function WesternNumber({ value, options, className = '' }: {
+  value: number;
+  options?: Intl.NumberFormatOptions;
+  className?: string;
+}) {
+  return <bdi className={`western-number ${className}`} dir="ltr">{formatNumber(value, options)}</bdi>;
 }
 
 export function Button({

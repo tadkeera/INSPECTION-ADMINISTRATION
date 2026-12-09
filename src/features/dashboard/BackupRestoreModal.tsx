@@ -3,7 +3,8 @@ import { AlertTriangle, DatabaseBackup, Download, FileUp, ShieldCheck } from 'lu
 import { MAX_BACKUP_BYTES } from '../../domain/constants';
 import { prepareSnapshotForRestore, restoreDatabaseSnapshot } from '../../db/repository';
 import type { DatabaseSnapshot } from '../../domain/types';
-import { Button, Field, Modal, Notice, SelectInput, TextInput } from '../../components/ui';
+import { Button, Field, Modal, Notice, SelectInput, TextInput, WesternNumber } from '../../components/ui';
+import { formatDateTime } from '../../utils/format';
 
 interface Props {
   onClose: () => void;
@@ -77,12 +78,12 @@ export default function BackupRestoreModal({ onClose, onCreateBackup, onRestored
           <div className="backup-preview">
             <div className="backup-preview-title"><ShieldCheck size={18} /><strong>اجتازت النسخة فحص البنية والعلاقات</strong></div>
             <div className="backup-meta-grid">
-              <span>تاريخ الإنشاء <b>{new Date(snapshot.createdAt).toLocaleString('ar-YE')}</b></span>
+              <span>تاريخ الإنشاء <b>{formatDateTime(snapshot.createdAt)}</b></span>
               <span>نسخة التطبيق <b>{snapshot.applicationVersion}</b></span>
-              <span>المعاملات <b>{snapshot.tables.shipments.length}</b></span>
-              <span>الأصناف <b>{snapshot.tables.shipmentItems.length}</b></span>
-              <span>المرفقات <b>{snapshot.tables.shippingDocuments.length}</b></span>
-              <span>المخطط <b>v{snapshot.schemaVersion}</b></span>
+              <span>المعاملات <b><WesternNumber value={snapshot.tables.shipments.length} /></b></span>
+              <span>الأصناف <b><WesternNumber value={snapshot.tables.shipmentItems.length} /></b></span>
+              <span>المرفقات <b><WesternNumber value={snapshot.tables.shippingDocuments.length} /></b></span>
+              <span>المخطط <b>v<WesternNumber value={snapshot.schemaVersion} /></b></span>
             </div>
             <Field label="طريقة الاستعادة">
               <SelectInput value={mode} onChange={(event) => { setMode(event.target.value as 'merge' | 'replace'); setConfirmation(''); }}>

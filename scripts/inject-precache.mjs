@@ -18,7 +18,7 @@ function underBase(value) {
 const assetPaths = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
   .map((match) => match[1])
   .filter((value) => value.startsWith('/'));
-const publicFiles = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const publicFiles = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/fonts/Cairo-OFL-1.1.txt'];
 const files = [...new Set([
   basePath,
   underBase('/index.html'),

@@ -1,8 +1,11 @@
 import { RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
-import { DEPARTMENTS, warehouseContextLabel } from '../../domain/departments';
+import { DEPARTMENT_IDS, warehouseContextLabel } from '../../domain/departments';
+import { getDepartmentShortName } from '../../domain/departmentManagement';
+import { useDepartmentSettings } from '../departments/useDepartmentSettings';
 import type { WorkflowStatus } from '../../domain/types';
 import { Button, Field, SelectInput, TextInput } from '../../components/ui';
 import { WORKFLOW_STATUS_LABELS } from './reportAggregations';
+import { formatDateValue } from '../../utils/format';
 import {
   getActiveReportFilterIds, getReportDateSourceOptions, getReportFilterFields,
 } from './reportFilters';
@@ -26,7 +29,6 @@ interface ReportFiltersPanelProps {
 type SelectOption = { value: string; label: string };
 
 const optionMap: Partial<Record<ReportFilterFieldId, readonly SelectOption[]>> = {
-  department: Object.values(DEPARTMENTS).map((department) => ({ value: department.id, label: department.shortName })),
   workflowStatus: (Object.keys(WORKFLOW_STATUS_LABELS) as WorkflowStatus[]).map((status) => ({ value: status, label: WORKFLOW_STATUS_LABELS[status] })),
   inspectionStatus: [
     { value: 'pending', label: 'قيد الانتظار' }, { value: 'conforming', label: 'مطابق' },
@@ -60,6 +62,11 @@ const optionMap: Partial<Record<ReportFilterFieldId, readonly SelectOption[]>> =
   ],
 };
 
+function optionsForField(id: ReportFilterFieldId, settings: ReturnType<typeof useDepartmentSettings>): readonly SelectOption[] {
+  if (id === 'department') return DEPARTMENT_IDS.map((departmentId) => ({ value: departmentId, label: getDepartmentShortName(settings, departmentId) }));
+  return optionMap[id] ?? [];
+}
+
 function fieldValue(filters: ReportFilters, id: ReportFilterFieldId): string {
   return String(filters[id] ?? '');
 }
@@ -70,14 +77,14 @@ function fieldLabel(definition: ReportFilterFieldDefinition, profileId: ReportFi
   return definition.label;
 }
 
-function activeFilterLabel(id: ReportFilterFieldId, filters: ReportFilters, profileId: ReportFilterProfileId): string {
+function activeFilterLabel(id: ReportFilterFieldId, filters: ReportFilters, profileId: ReportFilterProfileId, settings: ReturnType<typeof useDepartmentSettings>): string {
   if (id === 'dateRange' && filters.dateRange) {
     const source = getReportDateSourceOptions(profileId).find((candidate) => candidate.id === filters.dateRange?.source);
-    return `${source?.label ?? 'التاريخ'}: ${filters.dateRange.from || 'بلا بداية'} — ${filters.dateRange.to || 'بلا نهاية'}`;
+    return `${source?.label ?? 'التاريخ'}: ${filters.dateRange.from ? formatDateValue(filters.dateRange.from) : 'بلا بداية'} — ${filters.dateRange.to ? formatDateValue(filters.dateRange.to) : 'بلا نهاية'}`;
   }
   const definition = getReportFilterFields(profileId).find((field) => field.id === id);
   const label = definition ? fieldLabel(definition, profileId) : id;
-  const selected = optionMap[id]?.find((option) => option.value === fieldValue(filters, id))?.label;
+  const selected = optionsForField(id, settings).find((option) => option.value === fieldValue(filters, id))?.label;
   const value = selected ?? fieldValue(filters, id);
   return value ? `${label}: ${value}` : label;
 }
@@ -85,6 +92,7 @@ function activeFilterLabel(id: ReportFilterFieldId, filters: ReportFilters, prof
 export default function ReportFiltersPanel({
   profileId, draft, applied, hideDepartment = false, onChange, onApply, onReset, onClearSearch, onRemoveFilter,
 }: ReportFiltersPanelProps) {
+  const settings = useDepartmentSettings();
   const fields = getReportFilterFields(profileId).filter((field) => !(hideDepartment && field.id === 'department'));
   const dateSources = getReportDateSourceOptions(profileId);
   const selectedSource = draft.dateRange?.source ?? dateSources[0]?.id ?? '';
@@ -125,7 +133,7 @@ export default function ReportFiltersPanel({
           const label = fieldLabel(field, profileId);
           const isSelect = field.kind === 'select';
           if (isSelect) {
-            const options = optionMap[field.id] ?? [];
+            const options = optionsForField(field.id, settings);
             const lockedDepartment = hideDepartment && field.id === 'department';
             return (
               <Field key={field.id} label={label}>
@@ -148,7 +156,7 @@ export default function ReportFiltersPanel({
           <strong>المطبق:</strong>
           {active.map((id) => (
             <button className="report-filter-chip" type="button" key={id} onClick={() => onRemoveFilter(id)} aria-label={`إزالة المرشح ${id}`}>
-              {activeFilterLabel(id, applied, profileId)} <span aria-hidden="true">×</span>
+              {activeFilterLabel(id, applied, profileId, settings)} <span aria-hidden="true">×</span>
             </button>
           ))}
         </div>

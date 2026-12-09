@@ -71,10 +71,10 @@ describe('Dashboard local overview and transaction list', () => {
     const { rerender } = render(<Dashboard {...initialProps} />);
 
     await user.click(screen.getByRole('button', { name: 'التالي' }));
-    expect(screen.getByText(/صفحة 2 من 2/)).toBeInTheDocument();
+    expect(document.querySelector('.table-footer span[aria-live="polite"]')).toHaveTextContent('صفحة 2 من 2');
 
     rerender(<Dashboard {...initialProps} shipments={records.slice(0, 3)} />);
-    await waitFor(() => expect(screen.getByText(/صفحة 1 من 1/)).toBeInTheDocument());
+    await waitFor(() => expect(document.querySelector('.table-footer span[aria-live="polite"]')).toHaveTextContent('صفحة 1 من 1'));
     expect(screen.getByText('جهة LOC-001')).toBeInTheDocument();
   });
 

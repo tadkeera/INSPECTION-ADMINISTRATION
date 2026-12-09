@@ -1,35 +1,59 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, FileSpreadsheet, FileUp, LoaderCircle, ShieldAlert } from 'lucide-react';
 import type { DepartmentId } from '../../domain/types';
-import { DEPARTMENTS } from '../../domain/departments';
+import { getActiveDepartmentIds, getDepartmentDisplayName, isDepartmentEnabled } from '../../domain/departmentManagement';
+import { useDepartmentSettings } from '../departments/useDepartmentSettings';
 import { MAX_CSV_BYTES } from '../../domain/constants';
 import { makeEmptyImportHistory, importAggregateTransaction } from '../../db/repository';
 import { buildImportPreview, createDepartmentFromCsv, findExistingItemDuplicates } from '../../services/csvImport';
 import { decodeCsvBytes, parseCsv, type ParsedCsv } from '../../services/csvParser';
-import { Button, Field, Modal, Notice, SelectInput } from '../../components/ui';
+import { Button, Field, Modal, Notice, SelectInput, WesternNumber } from '../../components/ui';
 import type { ImportPreview } from '../../services/csvImport';
 import { ErrorList } from '../../components/ui';
+import { formatNumber } from '../../utils/format';
 
 interface CsvImportModalProps {
   onClose: () => void;
   onImported: (shipmentId: string) => void;
   notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
+  onManageDepartments: () => void;
 }
 
-export default function CsvImportModal({ onClose, onImported, notify }: CsvImportModalProps) {
+export default function CsvImportModal({ onClose, onImported, notify, onManageDepartments }: CsvImportModalProps) {
   const [file, setFile] = useState<File | null>(null);
   const [encoding, setEncoding] = useState<'utf-8' | 'windows-1256'>('utf-8');
-  const [department, setDepartment] = useState<DepartmentId>('medicines');
+  const settings = useDepartmentSettings();
+  const activeDepartmentIds = useMemo(() => getActiveDepartmentIds(settings), [settings]);
+  const [department, setDepartment] = useState<DepartmentId>(activeDepartmentIds[0] ?? 'medicines');
   const [parsed, setParsed] = useState<ParsedCsv | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (activeDepartmentIds.length && !activeDepartmentIds.includes(department)) setDepartment(activeDepartmentIds[0]);
+  }, [activeDepartmentIds, department]);
+
+  useEffect(() => {
     if (!parsed) { setPreview(null); return; }
+    if (activeDepartmentIds.length === 0) {
+      setPreview(null);
+      setError('كل الأقسام معطّلة. أعد تفعيل قسم من صفحة إدارة الأقسام قبل استيراد معاملة جديدة.');
+      return;
+    }
+
     let active = true;
     setBusy(true);
-    const detected = createDepartmentFromCsv(parsed, department);
+    setError('');
+    const fallbackDepartment = activeDepartmentIds.includes(department) ? department : activeDepartmentIds[0];
+    const detected = createDepartmentFromCsv(parsed, fallbackDepartment);
+    if (!isDepartmentEnabled(settings, detected)) {
+      setPreview(null);
+      setError(`يحدد الملف القسم «${getDepartmentDisplayName(settings, detected)}» وهو معطّل للمعاملات الجديدة. عدّل قيمة القسم في الملف أو أعد تفعيل القسم.`);
+      setBusy(false);
+      return () => { active = false; };
+    }
+
     setDepartment(detected);
     const next = buildImportPreview(parsed, detected);
     findExistingItemDuplicates(next)
@@ -37,7 +61,7 @@ export default function CsvImportModal({ onClose, onImported, notify }: CsvImpor
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : 'تعذّر فحص التكرار المحلي.'); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
-  }, [parsed, department]);
+  }, [parsed, department, settings, activeDepartmentIds]);
 
   const invalidRows = useMemo(() => new Set((preview?.rowIssues ?? []).filter((issue) => issue.rowNumber > 1).map((issue) => issue.rowNumber)).size, [preview]);
   const duplicateCount = preview?.duplicateRowNumbers.length ?? 0;
@@ -65,6 +89,10 @@ export default function CsvImportModal({ onClose, onImported, notify }: CsvImpor
 
   const handleImport = async () => {
     if (!preview || preview.aggregate.items.length === 0 || busy) return;
+    if (!isDepartmentEnabled(settings, preview.aggregate.shipment.department)) {
+      setError('القسم في المعاينة معطّل. أعد اختيار قسم مفعّل قبل الاستيراد.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -80,7 +108,7 @@ export default function CsvImportModal({ onClose, onImported, notify }: CsvImpor
         imported,
       );
       await importAggregateTransaction(preview.aggregate, history);
-      notify(`تم حفظ مسودة محلية من ${imported} صف/تشغيلة. لم تُعتمد أي مرحلة تلقائياً.`, 'success');
+      notify(`تم حفظ مسودة محلية من ${formatNumber(imported)} صف/تشغيلة. لم تُعتمد أي مرحلة تلقائياً.`, 'success');
       onImported(preview.aggregate.shipment.id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'فشل الاستيراد ولم تُحفظ أي سجلات.');
@@ -98,9 +126,9 @@ export default function CsvImportModal({ onClose, onImported, notify }: CsvImpor
       wide
       footer={<>
         <Button variant="quiet" onClick={onClose} disabled={busy}>إلغاء</Button>
-        <Button onClick={handleImport} disabled={!preview || preview.aggregate.items.length === 0 || busy}>
+        <Button onClick={handleImport} disabled={!activeDepartmentIds.length || !preview || preview.aggregate.items.length === 0 || busy}>
           {busy ? <LoaderCircle size={16} className="spin" /> : <FileUp size={16} />}
-          استيراد الصفوف الصالحة ({preview?.aggregate.items.length ?? 0})
+          استيراد الصفوف الصالحة ({formatNumber(preview?.aggregate.items.length ?? 0)})
         </Button>
       </>}
     >
@@ -111,10 +139,15 @@ export default function CsvImportModal({ onClose, onImported, notify }: CsvImpor
         <Notice tone="info" title="الاستيراد ينشئ مسودة فقط">
           لا تُنشأ نتائج مطابقة أو شهادات تلقائياً. سجلات التفتيش والمختبر تبدأ «غير محسومة» ويجب إدخالها واعتمادها يدوياً.
         </Notice>
+        {activeDepartmentIds.length === 0 && (
+          <Notice tone="warning" title="لا توجد أقسام مفعّلة">
+            <div className="stack-md"><span>أعد تفعيل قسم واحد على الأقل قبل استيراد معاملة جديدة.</span><Button size="sm" variant="secondary" onClick={() => { onClose(); onManageDepartments(); }}>إدارة الأقسام</Button></div>
+          </Notice>
+        )}
 
         <div className="import-controls-grid">
           <Field label="ملف CSV" required hint="UTF-8 / BOM أو Windows-1256 · حد 10 ميغابايت">
-            <input className="file-control" type="file" accept=".csv,text/csv" onChange={(event) => void handleFile(event.target.files?.[0])} />
+            <input className="file-control" type="file" accept=".csv,text/csv" disabled={!activeDepartmentIds.length} onChange={(event) => void handleFile(event.target.files?.[0])} />
           </Field>
           <Field label="ترميز الملف">
             <SelectInput value={encoding} onChange={(event) => setEncoding(event.target.value as 'utf-8' | 'windows-1256')} disabled={!file}>
@@ -123,16 +156,16 @@ export default function CsvImportModal({ onClose, onImported, notify }: CsvImpor
             </SelectInput>
           </Field>
           <Field label="القسم المختص">
-            <SelectInput value={department} onChange={(event) => setDepartment(event.target.value as DepartmentId)}>
-              {Object.values(DEPARTMENTS).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+            <SelectInput value={department} disabled={!activeDepartmentIds.length} onChange={(event) => setDepartment(event.target.value as DepartmentId)}>
+              {activeDepartmentIds.map((id) => <option value={id} key={id}>{getDepartmentDisplayName(settings, id)}</option>)}
             </SelectInput>
           </Field>
         </div>
 
-        {file && <div className="file-meta"><FileSpreadsheet size={16} /><span>{file.name}</span><span>{(file.size / 1024).toFixed(1)} كيلوبايت</span></div>}
+        {file && <div className="file-meta"><FileSpreadsheet size={16} /><span>{file.name}</span><span>{formatNumber(file.size / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })} كيلوبايت</span></div>}
         {error && <Notice tone="danger" title="تعذر إكمال العملية">{error}</Notice>}
         {parsed && parsed.headers.length > 0 && (
-          <div className="header-chip-row"><span>عناوين معروفة:</span>{parsed.headers.slice(0, 18).map((header) => <code key={header}>{header}</code>)}{parsed.headers.length > 18 && <span>+{parsed.headers.length - 18}</span>}</div>
+          <div className="header-chip-row"><span>عناوين معروفة:</span>{parsed.headers.slice(0, 18).map((header) => <code key={header}>{header}</code>)}{parsed.headers.length > 18 && <span>+{formatNumber(parsed.headers.length - 18)}</span>}</div>
         )}
 
         {preview && (
@@ -143,8 +176,8 @@ export default function CsvImportModal({ onClose, onImported, notify }: CsvImpor
               <Summary label="صفوف بها ملاحظات" value={invalidRows} tone={invalidRows ? 'amber' : 'gray'} />
               <Summary label="تكرارات مكتشفة" value={duplicateCount} tone={duplicateCount ? 'red' : 'gray'} />
             </div>
-            <div className="import-dept-note"><ShieldAlert size={16} /> تم تحديد القسم: <strong>{DEPARTMENTS[preview.aggregate.shipment.department].name}</strong>. سيتم حفظ المعاملة دون اعتماد المراحل.</div>
-            {preview.rowIssues.length > 0 && <ErrorList errors={preview.rowIssues.slice(0, 60).map((issue) => `الصف ${issue.rowNumber} · ${issue.field}: ${issue.message}`)} title="تقرير الصفوف غير الصالحة أو المتكررة" />}
+            <div className="import-dept-note"><ShieldAlert size={16} /> تم تحديد القسم: <strong>{getDepartmentDisplayName(settings, preview.aggregate.shipment.department)}</strong>. سيتم حفظ المعاملة دون اعتماد المراحل.</div>
+            {preview.rowIssues.length > 0 && <ErrorList errors={preview.rowIssues.slice(0, 60).map((issue) => `الصف ${formatNumber(issue.rowNumber)} · ${issue.field}: ${issue.message}`)} title="تقرير الصفوف غير الصالحة أو المتكررة" />}
             {preview.aggregate.items.length > 0 && (
               <div className="table-scroll import-preview-table">
                 <table className="records-table">
@@ -152,7 +185,7 @@ export default function CsvImportModal({ onClose, onImported, notify }: CsvImpor
                   <tbody>{preview.aggregate.items.slice(0, 12).map((item) => {
                     const rowNo = preview.sourceRowByItemId[item.id];
                     const container = preview.aggregate.containers.find((entry) => entry.id === item.containerId);
-                    return <tr key={item.id}><td>{rowNo}</td><td>{item.invoiceNo}</td><td>{item.itemName}</td><td className="mono">{item.batchNo}</td><td>{item.totalQty} {item.uom}</td><td>{container?.containerNo || '—'}</td></tr>;
+                    return <tr key={item.id}><td><WesternNumber value={rowNo} options={{ useGrouping: false }} /></td><td dir="ltr">{item.invoiceNo}</td><td>{item.itemName}</td><td className="mono">{item.batchNo}</td><td><WesternNumber value={item.totalQty} /> {item.uom}</td><td dir="ltr">{container?.containerNo || '—'}</td></tr>;
                   })}</tbody>
                 </table>
                 {preview.aggregate.items.length > 12 && <p className="field-hint">تظهر أول 12 تشغيلة في المعاينة فقط.</p>}
@@ -169,5 +202,5 @@ export default function CsvImportModal({ onClose, onImported, notify }: CsvImpor
 }
 
 function Summary({ label, value, tone = 'gray' }: { label: string; value: number; tone?: string }) {
-  return <div className={`import-summary tone-${tone}`}><span>{label}</span><strong>{value.toLocaleString('ar-YE')}</strong></div>;
+  return <div className={`import-summary tone-${tone}`}><span>{label}</span><strong><WesternNumber value={value} /></strong></div>;
 }

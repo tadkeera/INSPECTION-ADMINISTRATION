@@ -1,5 +1,6 @@
 import type { CsvRowIssue } from '../domain/types';
 import { canonicalHeader } from '../domain/headerAliases';
+import { formatNumber } from '../utils/format';
 
 export interface ParsedCsvRow {
   rowNumber: number;
@@ -106,7 +107,7 @@ export function parseCsv(text: string): ParsedCsv {
       issues.push({
         rowNumber: raw.lineNumber,
         field: 'row',
-        message: `عدد الحقول (${raw.values.length}) لا يطابق عدد العناوين (${headers.length}).`,
+        message: `عدد الحقول (${formatNumber(raw.values.length)}) لا يطابق عدد العناوين (${formatNumber(headers.length)}).`,
       });
     }
     const values: Record<string, string> = {};

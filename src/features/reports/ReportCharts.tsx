@@ -1,5 +1,6 @@
 import { BarChart3, Database, ListFilter } from 'lucide-react';
-import { Button } from '../../components/ui';
+import { Button, WesternNumber } from '../../components/ui';
+import { formatNumber } from '../../utils/format';
 import type { ReportChartSpec } from './reportChartsModel';
 import { buildReportChartSpecs } from './reportChartsModel';
 import type { ReportModuleModel, ReportMetricRow } from './reportCatalog';
@@ -11,7 +12,7 @@ interface ReportChartsProps {
 }
 
 function formatValue(value: number): string {
-  return value.toLocaleString('ar-YE', { maximumFractionDigits: 3 });
+  return formatNumber(value, { maximumFractionDigits: 3 });
 }
 
 function ChartCard({ spec, onTrace }: { spec: ReportChartSpec; onTrace: ReportChartsProps['onTrace'] }) {
@@ -31,11 +32,11 @@ function ChartCard({ spec, onTrace }: { spec: ReportChartSpec; onTrace: ReportCh
               key={metric.id}
               type="button"
               onClick={() => onTrace(metric.sourceRefs, `${spec.title} — ${metric.label}`)}
-              aria-label={`عرض سجلات ${metric.label} في ${spec.title}: ${formatValue(metric.value)} ${metric.unit}، ${metric.sourceRefs.length.toLocaleString('ar-YE')} سجل مصدر`}
+              aria-label={`عرض سجلات ${metric.label} في ${spec.title}: ${formatValue(metric.value)} ${metric.unit}، ${formatNumber(metric.sourceRefs.length)} سجل مصدر`}
             >
               <span className="report-chart-label" title={metric.label}>{metric.label}</span>
               <span className="report-chart-track" aria-hidden="true"><span className="report-chart-fill" style={{ width: `${width}%` }} /></span>
-              <span className="report-chart-value">{formatValue(metric.value)} <small>{metric.unit}</small></span>
+              <span className="report-chart-value"><WesternNumber value={metric.value} options={{ maximumFractionDigits: 3 }} /> <small>{metric.unit}</small></span>
             </button>
           );
         })}
@@ -60,9 +61,9 @@ function ChartDataRow({ metric, title, onTrace }: { metric: ReportMetricRow; tit
   return (
     <tr>
       <th scope="row">{metric.label}</th>
-      <td>{formatValue(metric.value)}</td>
+      <td><WesternNumber value={metric.value} options={{ maximumFractionDigits: 3 }} /></td>
       <td>{metric.unit}</td>
-      <td>{metric.sourceRefs.length.toLocaleString('ar-YE')}</td>
+      <td><WesternNumber value={metric.sourceRefs.length} /></td>
       <td><Button size="sm" variant="quiet" onClick={() => onTrace(metric.sourceRefs, `${title} — ${metric.label}`)}><Database size={13} /> المصادر</Button></td>
     </tr>
   );

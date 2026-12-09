@@ -1,9 +1,8 @@
 import type {
   DepartmentId, ShipmentRecord, WorkflowStatus,
 } from '../../domain/types';
-import {
-  DEPARTMENTS,
-} from '../../domain/departments';
+import { DEPARTMENTS } from '../../domain/departments';
+import { getCurrentDepartmentDisplayName } from '../../domain/departmentManagementRegistry';
 import {
   type ReportAggregate, type ReportCountAggregate, type ReportDataFinding,
   type ReportDataset, type ReportSourceRef, type ReportSourceRefGroup,
@@ -30,6 +29,10 @@ export const DEPARTMENT_REPORT_LABELS: Readonly<Record<DepartmentId, string>> = 
   raw_materials: DEPARTMENTS.raw_materials.name,
   organizations: DEPARTMENTS.organizations.name,
 };
+
+export function getDepartmentReportLabel(department: DepartmentId): string {
+  return getCurrentDepartmentDisplayName(department);
+}
 
 export function countReportTable<T extends ReportTableName>(
   dataset: ReportDataset,
@@ -98,7 +101,7 @@ export function groupShipmentsByDepartment(
   return groupReportRowsBy(dataset, {
     table: 'shipments', rows, dimensionKey: 'department', dimensionLabel: 'القسم',
     getKey: (row) => row.department,
-    getLabel: (key) => DEPARTMENT_REPORT_LABELS[key as DepartmentId] ?? key,
+    getLabel: (key) => getDepartmentReportLabel(key as DepartmentId),
     unit: 'معاملة',
   });
 }
@@ -122,7 +125,7 @@ export function groupShipmentItemsByDepartment(
   return groupReportRowsBy(dataset, {
     table: 'shipmentItems', rows, dimensionKey: 'department', dimensionLabel: 'القسم',
     getKey: (item) => dataset.relations.shipmentsById.get(item.shipmentId)?.department ?? null,
-    getLabel: (key) => DEPARTMENT_REPORT_LABELS[key as DepartmentId] ?? key,
+    getLabel: (key) => getDepartmentReportLabel(key as DepartmentId),
     unit: 'صنف',
   });
 }

@@ -41,6 +41,7 @@ test('PWA shell and IndexedDB remain usable after a real browser network interru
   expect(worker.cachedUrls).toContain(`${basePath}index.html`);
   expect(worker.cachedUrls.some((url) => /ReportsCenter-[^/]+\.js$/.test(url))).toBe(true);
   expect(worker.cachedUrls.some((url) => url.endsWith('.woff2'))).toBe(true);
+  expect(worker.cachedUrls).toContain(`${basePath}fonts/Cairo-OFL-1.1.txt`);
 
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -50,11 +51,22 @@ test('PWA shell and IndexedDB remain usable after a real browser network interru
   await page.getByRole('button', { name: 'التقارير والتحليلات' }).click();
   await expect(page.getByRole('heading', { name: 'النظرة التنفيذية', level: 2 })).toBeVisible();
   await expect(page.getByText('محلي · بلا مزامنة')).toBeVisible();
-  const bundledFontReady = await page.evaluate(async () => {
+  const bundledFontsReady = await page.evaluate(async () => {
+    const sample = 'الرقابة 0123456789 Cairo č';
+    const cairoFaces = await document.fonts.load('700 16px Cairo', sample);
+    const notoFaces = await document.fonts.load('400 16px "Noto Sans Arabic"', 'الرقابة');
     await document.fonts.ready;
-    return document.fonts.check('16px "Noto Sans Arabic"');
+    return {
+      cairoReady: document.fonts.check('700 16px Cairo', sample),
+      cairoFaceCount: cairoFaces.length,
+      notoFallbackReady: document.fonts.check('400 16px "Noto Sans Arabic"', 'الرقابة'),
+      notoFaceCount: notoFaces.length,
+    };
   });
-  expect(bundledFontReady).toBe(true);
+  expect(bundledFontsReady.cairoReady).toBe(true);
+  expect(bundledFontsReady.cairoFaceCount).toBeGreaterThanOrEqual(2);
+  expect(bundledFontsReady.notoFallbackReady).toBe(true);
+  expect(bundledFontsReady.notoFaceCount).toBeGreaterThan(0);
   expect(pageErrors).toEqual([]);
   await context.setOffline(false);
 });

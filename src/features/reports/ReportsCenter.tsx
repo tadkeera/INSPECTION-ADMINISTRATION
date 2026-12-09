@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, BarChart3, Database, Download, FileJson2, Printer, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import type { DepartmentId } from '../../domain/types';
-import { Button, EmptyState, Notice, StatusBadge } from '../../components/ui';
+import { getDepartmentShortName } from '../../domain/departmentManagement';
+import { useDepartmentSettings } from '../departments/useDepartmentSettings';
+import { Button, EmptyState, Notice, StatusBadge, WesternNumber } from '../../components/ui';
+import { formatDateTime } from '../../utils/format';
 import type { ReportDataset, ReportFilterFieldId, ReportFilters, ReportSourceRef, ReportTableName } from './reportTypes';
 import { DEFAULT_REPORT_FILTERS } from './reportTypes';
 import { ReportFilterValidationError, validateReportFilters } from './reportFilters';
@@ -50,11 +53,7 @@ const GROUP_LABELS = {
 } as const;
 
 function formatSnapshotDate(value: string): string {
-  try {
-    return new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
-  } catch {
-    return value;
-  }
+  return formatDateTime(value, value);
 }
 
 function departmentScopeFor(moduleId: ReportModuleId): DepartmentId | undefined {
@@ -62,6 +61,7 @@ function departmentScopeFor(moduleId: ReportModuleId): DepartmentId | undefined 
 }
 
 export default function ReportsCenter({ initialModule = 'executive', active = true, onOpenShipment }: ReportsCenterProps) {
+  const departmentSettings = useDepartmentSettings();
   const [moduleId, setModuleId] = useState<ReportModuleId>(initialModule);
   const [dataset, setDataset] = useState<ReportDataset | null>(null);
   const [loading, setLoading] = useState(true);
@@ -135,7 +135,7 @@ export default function ReportsCenter({ initialModule = 'executive', active = tr
   const model: ReportModuleModel | null = useMemo(() => {
     if (!dataset) return null;
     return buildReportModule(dataset, moduleId, appliedFilters);
-  }, [dataset, moduleId, appliedFilters]);
+  }, [dataset, moduleId, appliedFilters, departmentSettings]);
 
   const tableRows = useMemo(() => {
     if (!dataset || !tableViewer) return [];
@@ -286,8 +286,15 @@ export default function ReportsCenter({ initialModule = 'executive', active = tr
 
   const groupedModules = useMemo(() => {
     const order = ['overview', 'workflow', 'departments', 'governance', 'integrity'] as const;
-    return order.map((group) => ({ group, label: GROUP_LABELS[group], modules: REPORT_MODULES.filter((module) => module.group === group) }));
-  }, []);
+    return order.map((group) => ({
+      group,
+      label: GROUP_LABELS[group],
+      modules: REPORT_MODULES.filter((module) => module.group === group).map((module) => ({
+        ...module,
+        label: module.department ? getDepartmentShortName(departmentSettings, module.department) : module.label,
+      })),
+    }));
+  }, [departmentSettings]);
 
   return (
     <>
@@ -305,7 +312,7 @@ export default function ReportsCenter({ initialModule = 'executive', active = tr
           </div>
           <div className="reports-snapshot-meta">
             <span><Database size={14} /> {dataset ? `لقطة قراءة ${formatSnapshotDate(dataset.capturedAt)}` : 'جارٍ قراءة قاعدة البيانات المحلية'}</span>
-            {dataset && <span>{REPORT_MODULES.length} وحدات · {Object.keys(dataset.tables).length} جداول مصدر</span>}
+            {dataset && <span><WesternNumber value={REPORT_MODULES.length} /> وحدات · <WesternNumber value={Object.keys(dataset.tables).length} /> جداول مصدر</span>}
           </div>
         </section>
 
@@ -386,7 +393,7 @@ export default function ReportsCenter({ initialModule = 'executive', active = tr
                   onTrace={handleTrace}
                   onViewTable={handleViewTable}
                 />
-                {tableLimit < tableRows.length && <div className="report-table-pagination"><Button variant="secondary" size="sm" onClick={() => setTableLimit((limit) => Math.min(limit + 50, tableRows.length))}>عرض 50 سجلاً إضافياً</Button><span>المعروض {Math.min(tableLimit, tableRows.length).toLocaleString('ar-YE')} من {tableRows.length.toLocaleString('ar-YE')}</span></div>}
+                {tableLimit < tableRows.length && <div className="report-table-pagination"><Button variant="secondary" size="sm" onClick={() => setTableLimit((limit) => Math.min(limit + 50, tableRows.length))}>عرض 50 سجلاً إضافياً</Button><span>المعروض <WesternNumber value={Math.min(tableLimit, tableRows.length)} /> من <WesternNumber value={tableRows.length} /></span></div>}
               </SectionCardShell>
             )}
             <ReportCharts model={model} onTrace={handleTrace} />
@@ -412,7 +419,7 @@ export default function ReportsCenter({ initialModule = 'executive', active = tr
 function SectionCardShell({ title, count, onClose, children }: { title: string; count: number; onClose: () => void; children: ReactNode }) {
   return (
     <section className="report-table-viewer" aria-label={title}>
-      <header><div><h3>{title}</h3><p>{count.toLocaleString('ar-YE')} سجل في جدول المصدر</p></div><Button variant="quiet" size="sm" onClick={onClose}>إغلاق <X size={15} /></Button></header>
+      <header><div><h3>{title}</h3><p><WesternNumber value={count} /> سجل في جدول المصدر</p></div><Button variant="quiet" size="sm" onClick={onClose}>إغلاق <X size={15} /></Button></header>
       {children}
     </section>
   );

@@ -25,8 +25,10 @@
   --color-focus: #1d777b;
 
   /* Typography, spacing, shape and elevation tokens. */
-  --font-arabic: "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "Segoe UI Mono", monospace;
+  --font-cairo: "Cairo", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+  --font-arabic: var(--font-cairo);
+  /* Compatibility token: identifiers stay LTR/isolated, but use Cairo Bold rather than a monospaced face. */
+  --font-mono: var(--font-cairo);
   --font-size-xs: 0.6875rem;
   --font-size-sm: 0.75rem;
   --font-size-md: 0.875rem;
@@ -66,6 +68,7 @@
 html { min-width: 320px; background: var(--canvas); }
 body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--canvas); }
 button, input, select, textarea { font: inherit; }
+code, kbd, samp, pre { font-family: var(--font-arabic); font-weight: 700; }
 button { cursor: pointer; }
 button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; opacity: .62; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
@@ -205,7 +208,8 @@ a { color: inherit; }
 .records-table input[type="checkbox"] { accent-color: var(--teal); width: 15px; height: 15px; }
 .check-cell { width: 35px; }
 .cell-sub { display: block; margin-top: 4px; color: #87969d; font-size: 9px; }
-.mono { font-family: ui-monospace, "Cascadia Code", "Segoe UI Mono", monospace; direction: ltr; display: inline-block; }
+.mono { font-family: var(--font-mono); direction: ltr; unicode-bidi: isolate; display: inline-block; }
+.western-number { direction: ltr; unicode-bidi: isolate; display: inline-block; font-variant-numeric: lining-nums tabular-nums; }
 .status-pill, .dept-chip { display: inline-flex; align-items: center; min-height: 23px; padding: 4px 8px; border-radius: 999px; font-size: 9px; font-weight: 800; white-space: nowrap; }
 .status-gray { color: #687c85; background: #edf1f2; }
 .status-blue { color: #28627f; background: #eaf3f8; }
@@ -348,7 +352,7 @@ a { color: inherit; }
 .gps-copy strong, .gps-copy small { display: block; }
 .gps-copy strong { color: #315866; font-size: 11px; }
 .gps-copy small { margin-top: 4px; color: #7c8e94; font-size: 9px; line-height: 1.5; }
-.gps-coordinates { margin-top: 7px; color: #1f6e69; font-family: ui-monospace, monospace; font-size: 11px; }
+.gps-coordinates { margin-top: 7px; color: #1f6e69; font-family: var(--font-arabic); font-size: 11px; font-weight: 700; }
 .gps-coordinates span { margin-inline-start: 7px; color: #87979c; font-size: 9px; }
 .container-inspection-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .inspection-card { padding: 13px; border: 1px solid #e0e8ea; border-radius: 11px; background: #fcfdfd; }
@@ -981,10 +985,44 @@ a { color: inherit; }
   .app-shell:has(.report-print-view) > .app-sidebar,
   .app-shell:has(.report-print-view) > .sidebar-backdrop { display: none !important; }
   .app-shell:has(.report-print-view) > .app-workspace { display: block !important; min-height: 0 !important; }
-  .report-print-view { display: block !important; padding: 0; color: #111 !important; background: #fff !important; font: 9pt/1.5 Arial, sans-serif; direction: rtl; }
+  .report-print-view { display: block !important; padding: 0; color: #111 !important; background: #fff !important; font: 700 9pt/1.5 var(--font-arabic); direction: rtl; }
   .report-print-view * { color: #111 !important; box-shadow: none !important; text-shadow: none !important; }
   .report-print-table thead th { background: #e8edef !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .report-print-source-refs { padding-inline-start: 4mm; }
   .report-print-section { break-inside: auto; page-break-inside: auto; }
   .report-print-table tr { break-inside: avoid; page-break-inside: avoid; }
+}
+
+/* Department management — local IndexedDB settings, stable IDs */
+.department-management-page { display: grid; gap: 16px; width: min(100%, 1260px); margin-inline: auto; }
+.department-management-page > .section-card { padding: clamp(16px, 2.3vw, 25px); }
+.department-management-page .section-title { display: flex; align-items: center; gap: 9px; }
+.department-management-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 14px; padding: 12px 14px; color: #3d5966; background: #f4f8f9; border: 1px solid #e1eaed; border-radius: 11px; font-size: 10px; }
+.department-management-summary strong { color: #146e70; font-size: 14px; font-variant-numeric: tabular-nums; }
+.department-management-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.department-admin-card { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 16px; background: linear-gradient(145deg, #fff, #fbfdfd); border: 1px solid #dce7e9; border-inline-start: 4px solid #91a7af; border-radius: 13px; box-shadow: 0 4px 14px rgba(24, 57, 70, .035); transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
+.department-admin-card:hover { border-color: #c2d6d9; box-shadow: 0 9px 24px rgba(24, 57, 70, .075); transform: translateY(-1px); }
+.department-admin-card.dept-border-blue { border-inline-start-color: #4b78ac; }
+.department-admin-card.dept-border-teal { border-inline-start-color: #168c85; }
+.department-admin-card.dept-border-amber { border-inline-start-color: #c28b2e; }
+.department-admin-card.dept-border-green { border-inline-start-color: #38815e; }
+.department-admin-card.is-inactive { background: #f7f9fa; border-color: #e2e8ea; box-shadow: none; }
+.department-admin-card-heading { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.department-admin-card-heading .department-icon { width: 42px; height: 42px; }
+.department-admin-card h3 { margin: 2px 0 0; color: #1c3f50; font-size: 14px; font-weight: 850; line-height: 1.45; overflow-wrap: anywhere; }
+.department-admin-card.is-inactive h3 { color: #657984; }
+.department-admin-short-name { margin: -5px 0 0; color: #55717c; font-size: 9px; font-weight: 750; }
+.department-admin-description { min-height: 40px; margin: 0; color: #687e87; font-size: 9px; line-height: 1.75; }
+.department-admin-id { display: inline-flex; max-width: 100%; padding: 4px 7px; color: #3d6572; background: #f0f5f6; border: 1px solid #e2eaec; border-radius: 6px; font: 8px/1.3 var(--font-mono); unicode-bidi: isolate; overflow-wrap: anywhere; }
+.department-admin-actions { width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: auto; padding-top: 6px; border-top: 1px solid #edf1f2; }
+.department-management-page .department-empty-state { margin-top: 16px; border-style: dashed; }
+.department-confirm-name { margin: 13px 0 0; padding: 9px 11px; color: #4d6872; background: #f5f8f9; border-radius: 8px; font-size: 9px; overflow-wrap: anywhere; }
+.department-confirm-name:first-letter { unicode-bidi: isolate; }
+
+@media (max-width: 760px) {
+  .department-management-grid { grid-template-columns: minmax(0, 1fr); }
+  .department-management-summary { align-items: flex-start; flex-direction: column; }
+}
+@media print {
+  .department-management-page { display: none !important; }
 }

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { InspectionDatabase } from '../../db/database';
-import type { ShipmentRecord, ShippingDocument } from '../../domain/types';
+import type { ShipmentItem, ShipmentRecord, ShippingDocument } from '../../domain/types';
 import { DEFAULT_REPORT_FILTERS } from './reportTypes';
 import { createReportEngine } from './reportEngine';
-import { buildReportModule, REPORT_MODULES } from './reportCatalog';
+import { buildReportModule, REPORT_MODULES, type ReportModuleModel } from './reportCatalog';
+import { formatReportDetailValue } from './reportPresentation';
 import {
   buildDefaultReportExportEntries, buildReportAnalysisDocument, buildReportAnalysisJsonBlob,
   buildReportCsvBlob, createReportExportEntry, escapeSpreadsheetCell, getReportFilterMetadata,
@@ -86,7 +87,59 @@ function makeShipment(id: string, department: ShipmentRecord['department'], loca
   };
 }
 
+function makeShipmentItem(id: string, shipmentId: string): ShipmentItem {
+  return {
+    id, shipmentId, invoiceNo: 'INV-٠٠١٢٣', invoiceDate: '2026-11-08', billOfLadingNo: 'BL-1', containerId: null,
+    materialCode: 'M-1', hsCode: 'HS-1', itemName: 'Test item', uom: 'box', batchNo: 'LOT-٠٠٤٢',
+    qtyPaid: 1234567.89123, qtyBonus: 0, totalQty: 1234567.89123, handlingUnits: null, grossWeightKg: null, netWeightKg: null,
+    unitPriceUsd: null, manufacturingDate: '', expiryDate: '', storageCondition: '', deviceClass: '',
+    sterilizationStatus: '', pharmacopoeia: '', coaNo: '', assayPurity: '', drumsCount: '',
+  };
+}
+
 describe('local report exports', () => {
+  it('keeps report export detail payloads separate from UI-only presentation values', async () => {
+    const originalDetail = { label: 'الكمية المسجلة', value: '١٬٢٣٤٫٥ صندوق', sourceValue: 1234.5 };
+    const model: ReportModuleModel = {
+      id: 'executive', title: 'تقرير اختبار', description: 'اختبار التصدير',
+      sections: [{ id: 'source', title: 'المصدر', rows: [{ title: 'سجل', subtitle: 'مرجع 001', details: [originalDetail] }] }],
+    };
+    const entry = createReportExportEntry(model, DEFAULT_REPORT_FILTERS);
+    const csv = await readBlob(buildReportCsvBlob([entry], '2026-11-09T10:00:00.000Z', 'test'));
+    const analysis = JSON.stringify(buildReportAnalysisDocument([entry], '2026-11-09T10:00:00.000Z', 'test', '2026-11-09T10:00:00.000Z'));
+
+    expect(csv).toContain('١٬٢٣٤٫٥ صندوق');
+    expect(analysis).toContain('١٬٢٣٤٫٥ صندوق');
+    expect(csv).not.toContain('sourceValue');
+    expect(analysis).not.toContain('sourceValue');
+    expect(originalDetail.sourceValue).toBe(1234.5);
+  });
+
+  it('keeps canonical numeric values and technical identifiers in report exports while formatting only the view', async () => {
+    const database = await createDatabase();
+    const shipment = makeShipment('shipment-source-values', 'medicines', 'LOCAL-SOURCE-VALUES');
+    const item = makeShipmentItem('item-source-values', shipment.id);
+    await database.shipments.add(shipment);
+    await database.shipmentItems.add(item);
+
+    const dataset = await createReportEngine(database).loadDataset();
+    const model = buildReportModule(dataset, 'registration', DEFAULT_REPORT_FILTERS);
+    const row = model.sections.find((section) => section.id === 'registration-items')?.rows?.find((candidate) => candidate.sourceRef?.key === item.id);
+    const quantityDetail = row?.details.find((detail) => detail.label === 'الكمية المسجلة');
+    expect(quantityDetail).toMatchObject({ value: '1234567.89123 box', sourceValue: '1234567.89123 box' });
+    expect(formatReportDetailValue(quantityDetail!)).toBe('1,234,567.891 box');
+
+    const entry = createReportExportEntry(model, DEFAULT_REPORT_FILTERS);
+    const csv = await readBlob(buildReportCsvBlob([entry], dataset.capturedAt, 'source values'));
+    const analysis = JSON.stringify(buildReportAnalysisDocument([entry], dataset.capturedAt));
+    expect(csv).toContain('1234567.89123 box');
+    expect(analysis).toContain('1234567.89123 box');
+    expect(csv).toContain('LOT-٠٠٤٢');
+    expect(analysis).toContain('INV-٠٠١٢٣');
+    expect(analysis).not.toContain('sourceValue');
+    expect(await database.shipmentItems.get(item.id)).toMatchObject({ totalQty: 1234567.89123, batchNo: 'LOT-٠٠٤٢', invoiceNo: 'INV-٠٠١٢٣' });
+  });
+
   it('describes applied filter fields in the filename without exposing their values', () => {
     const filters = { ...DEFAULT_REPORT_FILTERS, entity: 'مورد حساس/لا تعرضه' };
     const filename = makeFilteredReportCsvFilename('registration', filters, new Date(2026, 10, 1));

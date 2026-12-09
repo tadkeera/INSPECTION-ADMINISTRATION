@@ -6,13 +6,14 @@ import type {
   DepartmentId, ShipmentAggregate, ShipmentItem, ShipmentRecord, ShippingDocument, WarehouseContext, WorkflowStatus,
 } from '../../domain/types';
 import { DEPARTMENTS, warehouseContextLabel } from '../../domain/departments';
+import { getCurrentDepartmentDisplayName, getCurrentDepartmentShortName } from '../../domain/departmentManagementRegistry';
 import { getQuantityDiscrepancy } from '../../domain/calculations';
 import { getReleaseBlockers, isStage1Complete, isStage2Complete, isStage3Complete, isStage4Complete, validateStage1 } from '../../domain/validation';
 import { canIssuePermitForItem } from '../../domain/workflow';
 import { filterReportTable } from './reportFilters';
 import { createReportSourceRef, getReportTableRows, reportSourceRefKey, resolveReportSourceRefs, summarizeReportTables } from './reportQueries';
 import {
-  DEPARTMENT_REPORT_LABELS, WORKFLOW_STATUS_LABELS, groupReportRowsBy,
+  WORKFLOW_STATUS_LABELS, getDepartmentReportLabel, groupReportRowsBy,
 } from './reportAggregations';
 
 export type ReportModuleId =
@@ -55,7 +56,7 @@ export interface ReportDisplayRow {
   tableName?: ReportTableName;
   title: string;
   subtitle: string;
-  details: readonly { label: string; value: string }[];
+  details: readonly { label: string; value: string; sourceValue?: unknown }[];
   tone?: 'neutral' | 'warning' | 'danger' | 'success';
 }
 
@@ -78,7 +79,8 @@ export interface ReportModuleModel {
 function displayValue(value: unknown, missing = 'غير مسجل'): string {
   if (value === null || value === undefined || value === '') return missing;
   if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
-  if (typeof value === 'number') return Number.isFinite(value) ? value.toLocaleString('ar-YE', { maximumFractionDigits: 3 }) : 'قيمة غير صالحة';
+  // Keep report-model/export values canonical; reportPresentation formats the source value for UI only.
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'قيمة غير صالحة';
   return String(value);
 }
 
@@ -104,7 +106,7 @@ function reportRow<T extends ReportTableName>(
     tableName: table,
     title: title || 'سجل بلا عنوان مسجل',
     subtitle: subtitle || '—',
-    details: details.map(({ label, value, missing }) => ({ label, value: displayValue(value, missing) })),
+    details: details.map(({ label, value, missing }) => ({ label, value: displayValue(value, missing), sourceValue: value })),
     ...(tone ? { tone } : {}),
   };
 }
@@ -327,7 +329,7 @@ function registrationErrors(dataset: ReportDataset, rows: readonly ShipmentRecor
     return [reportRow('shipments', shipment, shipment.localReference, 'نواقص حسب قواعد المرحلة الأولى الحالية', [
       { label: 'الجهة', value: shipment.entityName },
       { label: 'المورد', value: shipment.supplierName },
-      { label: 'القسم', value: DEPARTMENTS[shipment.department].name },
+      { label: 'القسم', value: getCurrentDepartmentDisplayName(shipment.department) },
       { label: 'نواقص التحقق', value: result.errors.join('؛ ') },
     ], 'warning', shipmentSourceRefs(dataset, shipment.id))];
   });
@@ -382,7 +384,7 @@ function buildExecutiveReport(dataset: ReportDataset, filters: ReportFilters): R
     if (!blockers.length) return [];
     return [reportRow('shipments', shipment, shipment.localReference, 'تتطلب مراجعة وفق التحقق المحلي', [
       { label: 'الجهة', value: shipment.entityName },
-      { label: 'القسم', value: DEPARTMENTS[shipment.department].shortName },
+      { label: 'القسم', value: getCurrentDepartmentShortName(shipment.department) },
       { label: 'الحالة المسجلة', value: WORKFLOW_STATUS_LABELS[shipment.workflowStatus] },
       { label: 'أسباب الانتباه', value: blockers.join('؛ ') },
     ], 'warning', shipmentSourceRefs(dataset, shipment.id))];
@@ -427,7 +429,7 @@ function buildExecutiveReport(dataset: ReportDataset, filters: ReportFilters): R
       },
       {
         id: 'executive-distribution', title: 'توزيع المعاملات حسب القسم',
-        metrics: groupedMetrics(dataset, 'shipments', shipments, 'department', 'القسم', (row) => row.department, (key) => DEPARTMENT_REPORT_LABELS[key as DepartmentId] ?? key, 'معاملة'),
+        metrics: groupedMetrics(dataset, 'shipments', shipments, 'department', 'القسم', (row) => row.department, (key) => getDepartmentReportLabel(key as DepartmentId), 'معاملة'),
       },
       {
         id: 'executive-status', title: 'توزيع الحالة المسجلة لسير العمل',
@@ -461,7 +463,7 @@ function buildRegistrationReport(dataset: ReportDataset, filters: ReportFilters)
     { label: 'تاريخ التسجيل', value: isoDate(row.submissionDate) },
     { label: 'الجهة', value: row.entityName },
     { label: 'المورد', value: row.supplierName },
-    { label: 'القسم', value: DEPARTMENTS[row.department].shortName },
+    { label: 'القسم', value: getCurrentDepartmentShortName(row.department) },
     { label: 'المنشأ / المنفذ', value: `${displayValue(row.countryOfOrigin)} / ${displayValue(row.portOfDischarge)}` },
     { label: DEPARTMENTS[row.department].licenseLabel, value: row.licenseNo },
     { label: 'الموافقة / البيان الجمركي', value: `${displayValue(row.approvalNo)} / ${displayValue(row.customsDecNo)}` },
@@ -499,7 +501,7 @@ function buildRegistrationReport(dataset: ReportDataset, filters: ReportFilters)
         ...quantityMetrics,
         countMetric('shipments', shipments.filter((row) => !row.submissionDate), 'registration.missingSubmissionDate', 'معاملات بلا تاريخ تسجيل', 'معاملة', 'غياب التاريخ لا يُعوّض بتاريخ آخر.', 'warning'),
       ] },
-      { id: 'registration-distribution', title: 'توزيع المعاملات حسب القسم', metrics: groupedMetrics(dataset, 'shipments', shipments, 'department', 'القسم', (row) => row.department, (key) => DEPARTMENT_REPORT_LABELS[key as DepartmentId] ?? key, 'معاملة') },
+      { id: 'registration-distribution', title: 'توزيع المعاملات حسب القسم', metrics: groupedMetrics(dataset, 'shipments', shipments, 'department', 'القسم', (row) => row.department, (key) => getDepartmentReportLabel(key as DepartmentId), 'معاملة') },
       { id: 'registration-shipments', title: 'المعاملات المسجلة', rows: shipmentRows, emptyMessage: 'لا توجد معاملات مطابقة.' },
       { id: 'registration-containers', title: 'الحاويات', rows: containerRows, emptyMessage: 'لا توجد حاويات مطابقة.' },
       { id: 'registration-items', title: 'الأصناف والتشغيلات والفواتير', rows: itemRows, emptyMessage: 'لا توجد سجلات أصناف مطابقة.' },
@@ -624,7 +626,7 @@ function buildWarehouseReport(dataset: ReportDataset, filters: ReportFilters): R
   const missingInspectionRows = filtered(dataset, 'shipments', filters, 'warehouse')
     .filter((shipment) => !dataset.relations.warehouseInspectionsByShipmentId.has(shipment.id))
     .map((shipment) => reportRow('shipments', shipment, shipment.localReference, 'معاينة المستودع غير موجودة', [
-      { label: 'القسم', value: DEPARTMENTS[shipment.department].shortName },
+      { label: 'القسم', value: getCurrentDepartmentShortName(shipment.department) },
       { label: 'الجهة', value: shipment.entityName },
       { label: 'المعلومة', value: 'لا يوجد سجل warehouseInspections مرتبط؛ لم يُستنتج الاستلام أو التخزين.' },
     ], 'danger'));
@@ -779,7 +781,7 @@ function buildReleaseReport(dataset: ReportDataset, filters: ReportFilters): Rep
   ], 'danger', shipmentSourceRefs(dataset, shipment.id)));
   const eligibilityRows = eligible.map((shipment) => reportRow('shipments', shipment, shipment.localReference, 'مستوفٍ لقواعد الإفراج المحلية الحالية', [
     { label: 'الجهة', value: shipment.entityName },
-    { label: 'القسم', value: DEPARTMENTS[shipment.department].shortName },
+    { label: 'القسم', value: getCurrentDepartmentShortName(shipment.department) },
     { label: 'الحالة', value: WORKFLOW_STATUS_LABELS[shipment.workflowStatus] },
     { label: 'قيد مهم', value: 'الأهلية لا تنشئ شهادة ولا تعني اعتماداً تنظيمياً.' },
   ], 'success', shipmentSourceRefs(dataset, shipment.id)));
@@ -861,7 +863,7 @@ export function buildSourceTableRows(dataset: ReportDataset, table: ReportTableN
     switch (table) {
       case 'shipments': {
         const shipment = row as ReportRowByTable['shipments'];
-        return reportRow(table, shipment, shipment.localReference, DEPARTMENTS[shipment.department].shortName, [
+        return reportRow(table, shipment, shipment.localReference, getCurrentDepartmentShortName(shipment.department), [
           { label: 'المرجع الخارجي', value: shipment.externalReference },
           { label: 'تاريخ التسجيل', value: isoDate(shipment.submissionDate) },
           { label: 'الجهة / المورد', value: `${displayValue(shipment.entityName)} / ${displayValue(shipment.supplierName)}` },
@@ -887,7 +889,7 @@ export function buildSourceTableRows(dataset: ReportDataset, table: ReportTableN
       case 'shipmentItems': {
         const item = row as ReportRowByTable['shipmentItems'];
         const shipment = dataset.relations.shipmentsById.get(item.shipmentId);
-        return reportRow(table, item, item.itemName, `التشغيلة ${item.batchNo || 'غير مسجلة'} · ${shipment ? DEPARTMENTS[shipment.department].shortName : item.shipmentId}`,
+        return reportRow(table, item, item.itemName, `التشغيلة ${item.batchNo || 'غير مسجلة'} · ${shipment ? getCurrentDepartmentShortName(shipment.department) : item.shipmentId}`,
           shipment ? departmentDetails(shipment.department, shipment, item, dataset.relations.warehouseInspectionsByShipmentId.get(item.shipmentId)) : [
             { label: 'رقم الفاتورة', value: item.invoiceNo }, { label: 'رمز المادة / HS', value: `${item.materialCode} / ${item.hsCode}` },
             { label: 'الكمية / الوحدة', value: `${displayValue(item.totalQty)} ${item.uom}` },
@@ -991,7 +993,7 @@ export function buildSourceTableRows(dataset: ReportDataset, table: ReportTableN
       }
       case 'importHistory': {
         const history = row as ReportRowByTable['importHistory'];
-        return reportRow(table, history, history.filename, `${DEPARTMENTS[history.department].shortName} · ${history.status}`, [
+        return reportRow(table, history, history.filename, `${getCurrentDepartmentShortName(history.department)} · ${history.status}`, [
           { label: 'التاريخ', value: isoDate(history.createdAt) }, { label: 'الصفوف (إجمالي/صالح/غير صالح/مكرر/مستورد)', value: `${history.totalRows} / ${history.validRows} / ${history.invalidRows} / ${history.duplicateRows} / ${history.importedRows}` },
         ]);
       }
@@ -1019,7 +1021,7 @@ function buildDepartmentReport(dataset: ReportDataset, definition: ReportModuleD
       ...(inspection ? [{ label: 'نتيجة التفتيش', value: inspection.status }] : []),
     ], inspection?.status === 'seized' || lab?.status === 'nonconforming' ? 'warning' : undefined, itemSourceRefs(dataset, item.id));
   });
-  const shipmentRows = shipments.map((shipment) => reportRow('shipments', shipment, shipment.localReference, DEPARTMENTS[department].name, departmentDetails(department, shipment, undefined, dataset.relations.warehouseInspectionsByShipmentId.get(shipment.id)), undefined, shipmentSourceRefs(dataset, shipment.id)));
+  const shipmentRows = shipments.map((shipment) => reportRow('shipments', shipment, shipment.localReference, getCurrentDepartmentDisplayName(department), departmentDetails(department, shipment, undefined, dataset.relations.warehouseInspectionsByShipmentId.get(shipment.id)), undefined, shipmentSourceRefs(dataset, shipment.id)));
   const resultRows = results.map((row) => {
     const item = linkedItem(dataset, row.itemId, row.shipmentId);
     return reportRow('laboratoryResults', row, row.testReference || row.id, `${row.evaluationType} · ${row.status}`, [
@@ -1037,7 +1039,7 @@ function buildDepartmentReport(dataset: ReportDataset, definition: ReportModuleD
   ];
   return {
     id: definition.id,
-    title: `تقارير ${DEPARTMENTS[department].name}`,
+    title: `تقارير ${getCurrentDepartmentDisplayName(department)}`,
     description: 'يعرض هذا المنظور حقول القسم المحدد وسياقه فقط، ولا يخلط الحقول التخصصية للأقسام الأخرى.',
     sections: [
       { id: `${department}-counts`, title: 'ملخص القسم', metrics },
@@ -1072,9 +1074,9 @@ function buildAuditReport(dataset: ReportDataset, filters: ReportFilters): Repor
 
 function buildImportReport(dataset: ReportDataset, filters: ReportFilters): ReportModuleModel {
   const histories = filtered(dataset, 'importHistory', filters, 'imports').slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const rows = histories.map((row) => reportRow('importHistory', row, row.filename, `${DEPARTMENTS[row.department].shortName} · ${row.status}`, [
+  const rows = histories.map((row) => reportRow('importHistory', row, row.filename, `${getCurrentDepartmentShortName(row.department)} · ${row.status}`, [
     { label: 'تاريخ الاستيراد', value: row.createdAt },
-    { label: 'القسم', value: DEPARTMENTS[row.department].name },
+    { label: 'القسم', value: getCurrentDepartmentDisplayName(row.department) },
     { label: 'إجمالي الصفوف', value: row.totalRows },
     { label: 'صالحة', value: row.validRows },
     { label: 'غير صالحة', value: row.invalidRows },

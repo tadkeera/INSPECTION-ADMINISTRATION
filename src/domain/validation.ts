@@ -4,9 +4,10 @@ import type {
   CsvRowIssue,
   ContainerRecord,
 } from './types';
-import { DEPARTMENTS } from './departments';
+import { getCurrentDepartmentDisplayName } from './departmentManagementRegistry';
 import { registrationFingerprint, fieldInspectionFingerprint, warehouseFingerprint, laboratoryFingerprint } from './fingerprint';
 import { calculateTotalQuantity } from './calculations';
+import { formatNumber } from '../utils/format';
 
 export interface ValidationResult {
   valid: boolean;
@@ -29,25 +30,25 @@ export function validateStage1(aggregate: ShipmentAggregate): ValidationResult {
   const containerIds = new Set(aggregate.containers.map((container) => container.id));
   const itemKeys = new Set<string>();
   aggregate.items.forEach((item, index) => {
-    if (!hasText(item.itemName)) errors.push(`الصنف ${index + 1}: اسم الصنف مطلوب.`);
-    if (!hasText(item.batchNo)) errors.push(`الصنف ${index + 1}: رقم التشغيلة مطلوب.`);
-    if (!hasText(item.invoiceNo)) errors.push(`الصنف ${index + 1}: رقم الفاتورة مطلوب.`);
-    if (!Number.isFinite(item.qtyPaid) || item.qtyPaid < 0) errors.push(`الصنف ${index + 1}: الكمية الأساسية غير صالحة.`);
-    if (!Number.isFinite(item.qtyBonus) || item.qtyBonus < 0) errors.push(`الصنف ${index + 1}: كمية البونص غير صالحة.`);
-    if (item.totalQty !== calculateTotalQuantity(item.qtyPaid, item.qtyBonus)) errors.push(`الصنف ${index + 1}: الإجمالي لا يساوي الكمية الأساسية مع البونص.`);
-    if (item.unitPriceUsd !== null && (!Number.isFinite(item.unitPriceUsd) || item.unitPriceUsd < 0)) errors.push(`الصنف ${index + 1}: سعر الوحدة لا يمكن أن يكون سالباً.`);
-    if (item.expiryDate && !/^\d{4}-\d{2}(-\d{2})?$/.test(item.expiryDate)) errors.push(`الصنف ${index + 1}: تاريخ الانتهاء يجب أن يكون YYYY-MM أو YYYY-MM-DD.`);
-    if (item.containerId && !containerIds.has(item.containerId)) errors.push(`الصنف ${index + 1}: الحاوية المرتبطة غير موجودة.`);
+    if (!hasText(item.itemName)) errors.push(`الصنف ${formatNumber(index + 1, { useGrouping: false })}: اسم الصنف مطلوب.`);
+    if (!hasText(item.batchNo)) errors.push(`الصنف ${formatNumber(index + 1, { useGrouping: false })}: رقم التشغيلة مطلوب.`);
+    if (!hasText(item.invoiceNo)) errors.push(`الصنف ${formatNumber(index + 1, { useGrouping: false })}: رقم الفاتورة مطلوب.`);
+    if (!Number.isFinite(item.qtyPaid) || item.qtyPaid < 0) errors.push(`الصنف ${formatNumber(index + 1, { useGrouping: false })}: الكمية الأساسية غير صالحة.`);
+    if (!Number.isFinite(item.qtyBonus) || item.qtyBonus < 0) errors.push(`الصنف ${formatNumber(index + 1, { useGrouping: false })}: كمية البونص غير صالحة.`);
+    if (item.totalQty !== calculateTotalQuantity(item.qtyPaid, item.qtyBonus)) errors.push(`الصنف ${formatNumber(index + 1, { useGrouping: false })}: الإجمالي لا يساوي الكمية الأساسية مع البونص.`);
+    if (item.unitPriceUsd !== null && (!Number.isFinite(item.unitPriceUsd) || item.unitPriceUsd < 0)) errors.push(`الصنف ${formatNumber(index + 1, { useGrouping: false })}: سعر الوحدة لا يمكن أن يكون سالباً.`);
+    if (item.expiryDate && !/^\d{4}-\d{2}(-\d{2})?$/.test(item.expiryDate)) errors.push(`الصنف ${formatNumber(index + 1, { useGrouping: false })}: تاريخ الانتهاء يجب أن يكون YYYY-MM أو YYYY-MM-DD.`);
+    if (item.containerId && !containerIds.has(item.containerId)) errors.push(`الصنف ${formatNumber(index + 1, { useGrouping: false })}: الحاوية المرتبطة غير موجودة.`);
     const uniqueKey = `${item.invoiceNo.trim().toLowerCase()}|${item.batchNo.trim().toLowerCase()}|${item.itemName.trim().toLowerCase()}`;
-    if (itemKeys.has(uniqueKey)) errors.push(`الصنف ${index + 1}: يوجد تكرار لنفس الفاتورة والتشغيلة والصنف.`);
+    if (itemKeys.has(uniqueKey)) errors.push(`الصنف ${formatNumber(index + 1, { useGrouping: false })}: يوجد تكرار لنفس الفاتورة والتشغيلة والصنف.`);
     itemKeys.add(uniqueKey);
   });
 
   const containerNos = new Set<string>();
   aggregate.containers.forEach((container, index) => {
-    if (!hasText(container.containerNo)) errors.push(`الحاوية ${index + 1}: رقم الحاوية مطلوب.`);
+    if (!hasText(container.containerNo)) errors.push(`الحاوية ${formatNumber(index + 1, { useGrouping: false })}: رقم الحاوية مطلوب.`);
     const key = container.containerNo.trim().toUpperCase();
-    if (key && containerNos.has(key)) errors.push(`الحاوية ${index + 1}: رقم الحاوية مكرر.`);
+    if (key && containerNos.has(key)) errors.push(`الحاوية ${formatNumber(index + 1, { useGrouping: false })}: رقم الحاوية مكرر.`);
     if (key) containerNos.add(key);
   });
   return { valid: errors.length === 0, errors };
@@ -261,5 +262,5 @@ export function validateContainerRecord(container: ContainerRecord): string[] {
 }
 
 export function departmentConfigLabel(department: DepartmentId): string {
-  return DEPARTMENTS[department].name;
+  return getCurrentDepartmentDisplayName(department);
 }

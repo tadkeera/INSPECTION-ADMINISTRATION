@@ -5,7 +5,8 @@ import { DEPARTMENTS } from '../../domain/departments';
 import { calculateRecommendedSampleCount } from '../../domain/calculations';
 import { makeLocalReference } from '../../utils/id';
 import { todayIso, nowIso } from '../../utils/date';
-import { Button, ErrorList, Field, Modal, Notice, SectionCard, SelectInput, TextArea, TextInput } from '../../components/ui';
+import { Button, ErrorList, Field, Modal, Notice, SectionCard, SelectInput, TextArea, TextInput, WesternNumber } from '../../components/ui';
+import { formatDateTime, formatDateValue } from '../../utils/format';
 
 interface Props {
   aggregate: ShipmentAggregate;
@@ -29,7 +30,7 @@ export default function StageFour(props: Props) {
   return (
     <div className="stage-content">
       <SectionCard title={<><FlaskConical size={19} /> {department.labTitle}</>} description="نتائج المختبر أو التقييم الفني تُسجّل من المختص؛ لا تُنشأ نتائج ناجحة افتراضية.">
-        <div className="sampling-summary"><div><span>التشغيلات</span><strong>{aggregate.items.length}</strong></div><div><span>العينات الموصى بها (√N + 1)</span><strong>{recommended}</strong></div><small>الحد الأدنى عينتان وفق الصيغة المحفوظة من المصدر؛ العدد توصية حسابية وليس قراراً تنظيمياً تلقائياً.</small></div>
+        <div className="sampling-summary"><div><span>التشغيلات</span><strong><WesternNumber value={aggregate.items.length} /></strong></div><div><span>العينات الموصى بها (√N + 1)</span><strong><WesternNumber value={recommended} /></strong></div><small>الحد الأدنى عينتان وفق الصيغة المحفوظة من المصدر؛ العدد توصية حسابية وليس قراراً تنظيمياً تلقائياً.</small></div>
         {aggregate.items.length === 0 && <Notice tone="warning">لا توجد تشغيلات للفحص.</Notice>}
       </SectionCard>
 
@@ -38,13 +39,13 @@ export default function StageFour(props: Props) {
           const samples = aggregate.samples.filter((sample) => sample.itemId === item.id);
           const itemCheck = aggregate.itemInspections.find((check) => check.itemId === item.id);
           return <article className="sample-item-card" key={item.id}>
-            <div className="sample-item-header"><div><strong>{item.itemName}</strong><small className="cell-sub mono">{item.batchNo}</small></div><span className="status-pill status-gray">{samples.length} عينة</span></div>
+            <div className="sample-item-header"><div><strong>{item.itemName}</strong><small className="cell-sub mono">{item.batchNo}</small></div><span className="status-pill status-gray"><WesternNumber value={samples.length} /> عينة</span></div>
             <div className="sample-card-actions"><Button size="sm" variant="secondary" onClick={() => setSampleFor(item.id)}><Plus size={14} /> إضافة سجل عينة</Button>{itemCheck?.sampleCollected === true && <span className="status-pill status-green">سحب عينة موثق ميدانياً</span>}</div>
             {samples.length === 0 ? <p className="field-hint">لم تُسجل عينة لهذا الصنف.</p> : <ul className="sample-list">{samples.map((sample) => {
               const events = aggregate.custodyEvents.filter((event) => event.sampleId === sample.id);
               return <li key={sample.id}>
-                <div className="sample-main"><strong>{sample.sampleNo}</strong><code>{sample.barcode}</code><small>{sample.quantity} {sample.unit} · {sample.collectedAt}</small></div>
-                <div className="sample-actions"><Button size="sm" variant="quiet" onClick={() => setCustodyFor(sample.id)}><Plus size={13} /> حدث حيازة ({events.length})</Button><Button size="sm" variant="quiet" onClick={() => props.onDeleteSample(sample.id)}><Trash2 size={13} /> حذف</Button></div>
+                <div className="sample-main"><strong className="mono">{sample.sampleNo}</strong><code dir="ltr">{sample.barcode}</code><small><WesternNumber value={sample.quantity} /> {sample.unit} · {formatDateValue(sample.collectedAt)}</small></div>
+                <div className="sample-actions"><Button size="sm" variant="quiet" onClick={() => setCustodyFor(sample.id)}><Plus size={13} /> حدث حيازة (<WesternNumber value={events.length} />)</Button><Button size="sm" variant="quiet" onClick={() => props.onDeleteSample(sample.id)}><Trash2 size={13} /> حذف</Button></div>
                 {sample.notes && <p>{sample.notes}</p>}
               </li>;
             })}</ul>}
@@ -52,7 +53,7 @@ export default function StageFour(props: Props) {
         })}</div>}
         {aggregate.custodyEvents.length > 0 && <div className="custody-timeline"><h3><ClipboardList size={16} /> سجل انتقال الحيازة</h3>{aggregate.custodyEvents.map((event) => {
           const sample = aggregate.samples.find((item) => item.id === event.sampleId);
-          return <div className="custody-event" key={event.id}><span className="timeline-dot" /><div><strong>{sample?.sampleNo || 'عينة غير معروفة'}</strong><p>{event.fromName} ← {event.toName} · {new Date(event.occurredAt).toLocaleString('ar-YE')}</p>{event.sealNo && <small>الختم: {event.sealNo}</small>}{event.notes && <small>{event.notes}</small>}</div><Button size="sm" variant="quiet" onClick={() => props.onDeleteCustodyEvent(event.id)}><Trash2 size={13} /> حذف</Button></div>;
+          return <div className="custody-event" key={event.id}><span className="timeline-dot" /><div><strong className="mono">{sample?.sampleNo || 'عينة غير معروفة'}</strong><p>{event.fromName} ← {event.toName} · {formatDateTime(event.occurredAt)}</p>{event.sealNo && <small>الختم: {event.sealNo}</small>}{event.notes && <small>{event.notes}</small>}</div><Button size="sm" variant="quiet" onClick={() => props.onDeleteCustodyEvent(event.id)}><Trash2 size={13} /> حذف</Button></div>;
         })}</div>}
       </SectionCard>
 
@@ -63,10 +64,10 @@ export default function StageFour(props: Props) {
           const samples = aggregate.samples.filter((sample) => sample.itemId === item.id);
           const update = (patch: Partial<LaboratoryResult>) => props.onLabChange({ ...result, ...patch });
           return <article className="lab-result-card" key={item.id}>
-            <div className="lab-item-heading"><div><strong>{item.itemName}</strong><small className="cell-sub mono">التشغيلة {item.batchNo} · {item.totalQty} {item.uom}</small></div><span className={`status-pill ${result.status === 'conforming' ? 'status-green' : result.status === 'nonconforming' ? 'status-red' : 'status-amber'}`}>{result.status === 'conforming' ? 'مطابق' : result.status === 'nonconforming' ? 'غير مطابق' : 'غير محسوم'}</span></div>
+            <div className="lab-item-heading"><div><strong>{item.itemName}</strong><small className="cell-sub mono">التشغيلة {item.batchNo} · <WesternNumber value={item.totalQty} /> {item.uom}</small></div><span className={`status-pill ${result.status === 'conforming' ? 'status-green' : result.status === 'nonconforming' ? 'status-red' : 'status-amber'}`}>{result.status === 'conforming' ? 'مطابق' : result.status === 'nonconforming' ? 'غير مطابق' : 'غير محسوم'}</span></div>
             <div className="form-grid compact-grid">
               <Field label="نوع التقييم" required><SelectInput value={result.evaluationType} onChange={(event) => update({ evaluationType: event.target.value as LaboratoryResult['evaluationType'], sampleId: event.target.value === 'technical' ? null : result.sampleId })}><option value="unset">غير محدد</option><option value="laboratory">مختبري / بعينة</option><option value="technical">تقييم فني / هندسي</option></SelectInput></Field>
-              {result.evaluationType === 'laboratory' && <Field label="العينة المرتبطة" required><SelectInput value={result.sampleId ?? ''} onChange={(event) => update({ sampleId: event.target.value || null })}><option value="">اختر عينة</option>{samples.map((sample) => <option key={sample.id} value={sample.id}>{sample.sampleNo} · {sample.barcode}</option>)}</SelectInput></Field>}
+              {result.evaluationType === 'laboratory' && <Field label="العينة المرتبطة" required><SelectInput value={result.sampleId ?? ''} onChange={(event) => update({ sampleId: event.target.value || null })}><option value="">اختر عينة</option>{samples.map((sample) => <option key={sample.id} value={sample.id} dir="ltr">{sample.sampleNo} · {sample.barcode}</option>)}</SelectInput></Field>}
               <Field label="مرجع الفحص / الشهادة" required><TextInput value={result.testReference} onChange={(event) => update({ testReference: event.target.value })} /></Field>
               <Field label={department.labProcedureLabel}><TextInput value={result.procedure} onChange={(event) => update({ procedure: event.target.value })} /></Field>
               <Field label="تاريخ الفحص"><TextInput type="date" value={result.testDate || todayIso()} onChange={(event) => update({ testDate: event.target.value })} /></Field>

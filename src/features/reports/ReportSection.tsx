@@ -1,5 +1,7 @@
 import { ArrowUpLeft, Database, ExternalLink } from 'lucide-react';
-import { EmptyState, SectionCard } from '../../components/ui';
+import { EmptyState, SectionCard, WesternNumber } from '../../components/ui';
+import { formatNumber } from '../../utils/format';
+import { formatReportDetailValue, reportDetailDirection } from './reportPresentation';
 import type { ReportTableName, ReportSourceRef } from './reportTypes';
 import type { ReportSectionModel } from './reportCatalog';
 
@@ -10,7 +12,7 @@ interface ReportSectionProps {
 }
 
 function formatCount(value: number): string {
-  return value.toLocaleString('ar-YE', { maximumFractionDigits: 3 });
+  return formatNumber(value, { maximumFractionDigits: 3 });
 }
 
 export default function ReportSection({ section, onTrace, onViewTable }: ReportSectionProps) {
@@ -30,8 +32,8 @@ export default function ReportSection({ section, onTrace, onViewTable }: ReportS
                 aria-label={`عرض مصادر ${metric.label}: ${formatCount(metric.value)} ${metric.unit}`}
               >
                 <span className="report-metric-label">{metric.label}</span>
-                <strong className="report-metric-value">{formatCount(metric.value)}</strong>
-                <span className="report-metric-unit">{metric.unit} · {metric.sourceRefs.length.toLocaleString('ar-YE')} مصدر</span>
+                <strong className="report-metric-value"><WesternNumber value={metric.value} options={{ maximumFractionDigits: 3 }} /></strong>
+                <span className="report-metric-unit">{metric.unit} · <WesternNumber value={metric.sourceRefs.length} /> مصدر</span>
                 {metric.explanation && <small className="report-metric-explanation">{metric.explanation}</small>}
                 <span className="report-metric-link"><Database size={13} /> تتبّع المصادر</span>
               </button>
@@ -45,18 +47,18 @@ export default function ReportSection({ section, onTrace, onViewTable }: ReportS
             {section.rows.map((row, index) => (
               <article className={`report-data-row ${row.tone ? `tone-${row.tone}` : ''}`} key={row.sourceRef ? `${row.sourceRef.table}:${row.sourceRef.key}:${index}` : `${row.tableName ?? 'row'}:${index}`}>
                 <div className="report-data-row-main">
-                  <strong>{row.title}</strong>
-                  <small>{row.subtitle}</small>
+                  <strong><bdi dir="auto">{row.title}</bdi></strong>
+                  <small><bdi dir="auto">{row.subtitle}</bdi></small>
                 </div>
                 <dl className="report-data-row-details">
                   {row.details.map((detail, detailIndex) => (
-                    <div key={`${detail.label}-${detailIndex}`}><dt>{detail.label}</dt><dd>{detail.value}</dd></div>
+                    <div key={`${detail.label}-${detailIndex}`}><dt>{detail.label}</dt><dd><bdi dir={reportDetailDirection(detail.label)}>{formatReportDetailValue(detail)}</bdi></dd></div>
                   ))}
                 </dl>
                 <div className="report-data-row-action">
                   {(row.sourceRefs?.length ?? 0) > 0 || row.sourceRef ? (
                     <button className="report-link-button" type="button" onClick={() => onTrace(row.sourceRefs?.length ? row.sourceRefs : [row.sourceRef!], row.title)}>
-                      <ExternalLink size={14} /> {(row.sourceRefs?.length ?? 1) > 1 ? `عرض ${row.sourceRefs?.length} مصدراً` : 'عرض المصدر'}
+                      <ExternalLink size={14} /> {(row.sourceRefs?.length ?? 1) > 1 ? `عرض ${formatNumber(row.sourceRefs?.length ?? 1)} مصدراً` : 'عرض المصدر'}
                     </button>
                   ) : null}
                   {!row.sourceRef && row.tableName ? (

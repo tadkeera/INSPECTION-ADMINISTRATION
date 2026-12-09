@@ -37,6 +37,18 @@ describe('regulatory domain rules', () => {
     expect(validateStage1(aggregate).valid).toBe(false);
   });
 
+  it('uses Western digits in validation messages without rewriting technical identifiers', () => {
+    const aggregate = createEmptyAggregate();
+    const item = createEmptyItem(aggregate.shipment.id);
+    item.batchNo = 'LOT-٠١٢٣';
+    aggregate.items.push(item);
+
+    const result = validateStage1(aggregate);
+    expect(result.errors.some((error) => error.includes('الصنف 1:'))).toBe(true);
+    expect(result.errors.join(' ')).not.toMatch(/[٠-٩]/u);
+    expect(aggregate.items[0].batchNo).toBe('LOT-٠١٢٣');
+  });
+
   it('blocks stage one when total quantity is inconsistent', () => {
     const aggregate = stageOneReady();
     aggregate.items[0].totalQty = 99;

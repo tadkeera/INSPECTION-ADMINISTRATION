@@ -38,7 +38,7 @@ const groups: Array<{ title: string; items: NavigationItem[] }> = [
     title: 'العمليات والتقارير',
     items: [
       { id: 'reports', label: 'التقارير والتحليلات', icon: BarChart3 },
-      { id: 'departments', label: 'إدارة الأقسام', icon: Building2, disabled: true, hint: 'غير متاحة في الإصدار الحالي' },
+      { id: 'departments', label: 'إدارة الأقسام', icon: Building2 },
       { id: 'data-tools', label: 'الاستيراد والتصدير', icon: ArrowLeftRight },
       { id: 'backup-restore', label: 'النسخ الاحتياطي والاستعادة', icon: DatabaseBackup },
       { id: 'audit', label: 'سجل النشاط والتدقيق', icon: History },

@@ -2,7 +2,7 @@ import { Check, ClipboardCheck, Warehouse } from 'lucide-react';
 import type { ShipmentAggregate, WarehouseInspectionRecord } from '../../domain/types';
 import { warehouseContextLabel } from '../../domain/departments';
 import { getQuantityDiscrepancy } from '../../domain/calculations';
-import { Button, ErrorList, Field, Notice, SectionCard, TextArea, TextInput } from '../../components/ui';
+import { Button, ErrorList, Field, Notice, SectionCard, TextArea, TextInput, WesternNumber } from '../../components/ui';
 
 interface Props {
   aggregate: ShipmentAggregate;
@@ -49,9 +49,9 @@ export default function StageThree({ aggregate, errors, onWarehouseChange, onCom
             const difference = received === null ? null : getQuantityDiscrepancy(item.totalQty, received);
             return <tr key={item.id}>
               <td><strong>{item.itemName}</strong><small className="cell-sub mono">{item.batchNo}</small></td>
-              <td>{item.totalQty.toLocaleString('ar-YE')} {item.uom}</td>
+              <td><WesternNumber value={item.totalQty} /> {item.uom}</td>
               <td><TextInput className="table-input" type="number" min="0" step="any" value={received ?? ''} onChange={(event) => onWarehouseChange({ receivedQuantities: { ...inspection.receivedQuantities, [item.id]: event.target.value === '' ? null : Number(event.target.value) } })} /></td>
-              <td><span className={difference === null ? 'status-pill status-gray' : difference === 0 ? 'status-pill status-green' : 'status-pill status-amber'}>{difference === null ? 'غير مدخل' : difference === 0 ? 'متطابق' : `${difference > 0 ? '+' : ''}${difference.toLocaleString('ar-YE')}`}</span></td>
+              <td><span className={difference === null ? 'status-pill status-gray' : difference === 0 ? 'status-pill status-green' : 'status-pill status-amber'}>{difference === null ? 'غير مدخل' : difference === 0 ? 'متطابق' : <WesternNumber value={difference} options={{ signDisplay: 'always' }} />}</span></td>
             </tr>;
           })}</tbody>
         </table></div>}

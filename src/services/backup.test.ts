@@ -22,16 +22,23 @@ describe('local backup and restoration', () => {
     item.containerId = container.id;
     item.itemName = 'عنصر اختبار';
     item.invoiceNo = 'INV-1';
-    item.batchNo = 'LOT-1';
-    item.qtyPaid = 5;
-    item.totalQty = 5;
+    item.batchNo = 'LOT-٠١٢٣';
+    item.qtyPaid = 1234.5;
+    item.totalQty = 1234.5;
     aggregate.items.push(item);
+    aggregate.samples.push({
+      id: makeId('sample'), shipmentId: aggregate.shipment.id, itemId: item.id,
+      sampleNo: 'SAMPLE-٠٠٤٢', barcode: 'COC-٠٠١٢٣', quantity: 1.25, unit: 'vial',
+      collectedAt: '2026-11-08', collectedBy: 'Inspector', sealNo: 'SEAL-٠٠٧', notes: '',
+    });
     aggregate.containerInspections.push({ id: makeId('ci'), shipmentId: aggregate.shipment.id, containerId: container.id, sealStatus: 'pending', actualTempC: null, temperatureStatus: 'pending', notes: '' });
     aggregate.itemInspections.push({ id: makeId('ii'), shipmentId: aggregate.shipment.id, itemId: item.id, status: 'pending', actualQuantity: null, sampleCollected: null, notes: '' });
     aggregate.laboratoryResults.push({ id: makeId('lab'), shipmentId: aggregate.shipment.id, itemId: item.id, sampleId: null, evaluationType: 'unset', status: 'pending', testReference: '', procedure: '', testDate: '', evaluator: '', notes: '' });
     await saveAggregateTo(localDb, aggregate);
 
     const snapshot = await exportDatabaseSnapshot(localDb);
+    expect(snapshot.tables.shipmentItems[0]).toMatchObject({ batchNo: 'LOT-٠١٢٣', qtyPaid: 1234.5, totalQty: 1234.5 });
+    expect(snapshot.tables.sampleRecords[0]).toMatchObject({ sampleNo: 'SAMPLE-٠٠٤٢', barcode: 'COC-٠٠١٢٣', quantity: 1.25, collectedAt: '2026-11-08' });
     const serializedSnapshot = JSON.parse(JSON.stringify(snapshot)) as typeof snapshot;
     const targetDb = new InspectionDatabase('BackupRestoreTargetDB');
     await targetDb.delete();
@@ -45,7 +52,8 @@ describe('local backup and restoration', () => {
     expect(await targetDb.shipments.count()).toBe(1);
     expect(await targetDb.shipments.get(preexisting.shipment.id)).toBeUndefined();
     expect(await targetDb.shipments.get(aggregate.shipment.id)).toMatchObject({ entityName: 'جهة اختبار', supplierName: 'مورد اختبار' });
-    expect(await targetDb.shipmentItems.get(item.id)).toMatchObject({ itemName: 'عنصر اختبار', batchNo: 'LOT-1', containerId: container.id });
+    expect(await targetDb.shipmentItems.get(item.id)).toMatchObject({ itemName: 'عنصر اختبار', batchNo: 'LOT-٠١٢٣', qtyPaid: 1234.5, totalQty: 1234.5, containerId: container.id });
+    expect(await targetDb.sampleRecords.get(aggregate.samples[0].id)).toMatchObject({ sampleNo: 'SAMPLE-٠٠٤٢', barcode: 'COC-٠٠١٢٣', quantity: 1.25, collectedAt: '2026-11-08' });
     expect(await targetDb.containers.get(container.id)).toMatchObject({ containerNo: 'TEST-BOX-1', sealNo: 'S-1' });
     const merged = await restoreDatabaseSnapshot(serializedSnapshot, 'merge', targetDb);
     expect(merged).toEqual({ restoredShipments: 0, skippedShipments: 1 });
@@ -78,6 +86,8 @@ async function saveAggregateTo(database: InspectionDatabase, aggregate: ReturnTy
     if (aggregate.items.length) await database.shipmentItems.bulkAdd(aggregate.items);
     if (aggregate.containerInspections.length) await database.containerInspections.bulkAdd(aggregate.containerInspections);
     if (aggregate.itemInspections.length) await database.itemInspections.bulkAdd(aggregate.itemInspections);
+    if (aggregate.samples.length) await database.sampleRecords.bulkAdd(aggregate.samples);
+    if (aggregate.custodyEvents.length) await database.custodyEvents.bulkAdd(aggregate.custodyEvents);
     if (aggregate.laboratoryResults.length) await database.laboratoryResults.bulkAdd(aggregate.laboratoryResults);
   });
 }
